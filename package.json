@@ -1,6 +1,6 @@
 {
   "name": "screenbench",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Mobile UI style library & MCP visual design workbench for AI coding agents (Claude Code, Cursor, Codex, Antigravity).",
   "type": "module",
   "license": "MIT",
@@ -26,6 +26,7 @@
     "bin/",
     "src/activate-pro.js",
     "src/cdn.js",
+    "src/cloud-sync.js",
     "src/icons.js",
     "src/mcp.js",
     "src/motions.js",
@@ -71,8 +72,6 @@
     "serve": "node bin/appbench.js serve",
     "mcp": "node bin/appbench.js mcp",
     "build-mcp-app": "node src/mcp-app/build.js",
-    "verify-pack": "node scripts/verify-pack.mjs",
-    "prepack": "node scripts/verify-pack.mjs",
     "postinstall": "node src/postinstall.js"
   },
   "engines": {

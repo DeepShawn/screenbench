@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { PRO_DIR } from './project.js';
+import { PRO_DIR, STYLES_DIR } from './project.js';
 
 const TRUSTED_API_HOSTS = new Set(['screenbench.dev', 'www.screenbench.dev']);
 
@@ -26,6 +26,21 @@ function assertSafeDownloadUrl(urlStr) {
   return u.toString();
 }
 
+function builtinFreeStyleIds() {
+  const ids = new Set();
+  if (!fs.existsSync(STYLES_DIR)) return ids;
+  for (const ent of fs.readdirSync(STYLES_DIR, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    const mp = path.join(STYLES_DIR, ent.name, 'meta.json');
+    if (!fs.existsSync(mp)) continue;
+    try {
+      const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+      if (m.tier !== 'pro') ids.add(ent.name);
+    } catch {}
+  }
+  return ids;
+}
+
 function copySafeTree(srcDir, dstDir) {
   fs.mkdirSync(dstDir, { recursive: true, mode: 0o700 });
   for (const name of fs.readdirSync(srcDir)) {
@@ -46,10 +61,10 @@ function copySafeTree(srcDir, dstDir) {
 }
 
 /**
- * Safely inspects & extracts a Pro `.tar.gz` archive into `PRO_DIR`:
- * - Blocks path traversal (`..`), absolute paths, backslashes, and unexpected top-level entries
- * - Extracts into a `0700` staging directory with `--no-same-owner --no-same-permissions`
- * - Rejects any symlink or special file via `fs.lstatSync` before copying whitelist directories
+ * Safely inspects, verifies SHA-256 / Ed25519 manifest integrity, and extracts a Pro `.tar.gz` into `PRO_DIR` (REM-11, REM-12):
+ * - Blocks path traversal (`..`), absolute paths, symlinks, and built-in free style shadowing
+ * - Verifies per-file SHA-256 digests in `manifest.json` + optional Ed25519 `manifest.sig`
+ * - Installs `styles/`, `fonts/`, `motions.json`, and `manifest.json`
  */
 export function extractProArchiveSafe(archivePath) {
   const resolvedArchive = path.resolve(archivePath);
@@ -62,7 +77,7 @@ export function extractProArchiveSafe(archivePath) {
     maxBuffer: 16 * 1024 * 1024,
   });
 
-  const allowedTop = new Set(['.', 'styles', 'fonts', 'manifest.json']);
+  const allowedTop = new Set(['.', 'styles', 'fonts', 'motions.json', 'manifest.json', 'manifest.sig']);
   for (const rawLine of listOut.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
@@ -88,7 +103,6 @@ export function extractProArchiveSafe(archivePath) {
     }
     execFileSync('tar', tarArgs);
 
-    // Verify zero symlinks or special nodes anywhere in staged tree
     const verifyNoSymlinks = (dir) => {
       for (const name of fs.readdirSync(dir)) {
         const p = path.join(dir, name);
@@ -101,6 +115,48 @@ export function extractProArchiveSafe(archivePath) {
     };
     verifyNoSymlinks(tmpStageRoot);
 
+    // Verify manifest SHA-256 file integrity (+ Ed25519 signature when configured)
+    const mfPath = path.join(tmpStageRoot, 'manifest.json');
+    if (fs.existsSync(mfPath)) {
+      const mfRaw = fs.readFileSync(mfPath, 'utf8');
+      const pubKeyPem = (process.env.PRO_SIGNING_PUBLIC_KEY || '').trim().replace(/\\n/g, '\n');
+      const sigPath = path.join(tmpStageRoot, 'manifest.sig');
+      if (pubKeyPem) {
+        if (!fs.existsSync(sigPath)) {
+          throw new Error('安全拦截：归档包缺少数字签名文件 manifest.sig');
+        }
+        const sigBuf = Buffer.from(fs.readFileSync(sigPath, 'utf8').trim(), 'base64');
+        const validSig = crypto.verify(null, Buffer.from(mfRaw, 'utf8'), pubKeyPem, sigBuf);
+        if (!validSig) {
+          throw new Error('安全拦截：归档包 Ed25519 数字签名校验未通过');
+        }
+      }
+      const mf = JSON.parse(mfRaw);
+      if (mf?.files && typeof mf.files === 'object') {
+        for (const [relFile, expectedSha] of Object.entries(mf.files)) {
+          const fp = path.resolve(tmpStageRoot, relFile);
+          if (!fp.startsWith(tmpStageRoot + path.sep) || !fs.existsSync(fp)) {
+            throw new Error(`安全拦截：归档清单缺失文件 (${relFile})`);
+          }
+          const actualSha = crypto.createHash('sha256').update(fs.readFileSync(fp)).digest('hex');
+          if (actualSha !== expectedSha) {
+            throw new Error(`安全拦截：归档文件哈希不匹配 (${relFile})`);
+          }
+        }
+      }
+    }
+
+    // Never allow a Pro archive to overwrite built-in Free styles (REM-12)
+    const freeIds = builtinFreeStyleIds();
+    const stageStyles = path.join(tmpStageRoot, 'styles');
+    if (fs.existsSync(stageStyles) && fs.lstatSync(stageStyles).isDirectory()) {
+      for (const sid of fs.readdirSync(stageStyles)) {
+        if (freeIds.has(sid)) {
+          throw new Error(`安全拦截：拒绝覆盖内置免费风格 (${sid})`);
+        }
+      }
+    }
+
     fs.mkdirSync(PRO_DIR, { recursive: true, mode: 0o700 });
     for (const sub of ['styles', 'fonts']) {
       const sDir = path.join(tmpStageRoot, sub);
@@ -108,13 +164,26 @@ export function extractProArchiveSafe(archivePath) {
         copySafeTree(sDir, path.join(PRO_DIR, sub));
       }
     }
-    const mf = path.join(tmpStageRoot, 'manifest.json');
-    if (fs.existsSync(mf) && fs.lstatSync(mf).isFile()) {
-      fs.copyFileSync(mf, path.join(PRO_DIR, 'manifest.json'));
+    for (const singleFile of ['manifest.json', 'motions.json']) {
+      const sf = path.join(tmpStageRoot, singleFile);
+      if (fs.existsSync(sf) && fs.lstatSync(sf).isFile()) {
+        fs.copyFileSync(sf, path.join(PRO_DIR, singleFile));
+      }
     }
   } finally {
     fs.rmSync(tmpStageRoot, { recursive: true, force: true });
   }
+}
+
+/** Offline Pro archive installer (shipped inside `src/activate-pro.js` so `screenbench install` always works in npm package — REM-11). */
+export function installPro(archivePath) {
+  if (!archivePath || !fs.existsSync(archivePath)) {
+    throw new Error(`找不到 Pro 资产包文件: ${archivePath || '(未指定路径)'}`);
+  }
+  extractProArchiveSafe(archivePath);
+  const count = fs.existsSync(path.join(PRO_DIR, 'styles')) ? fs.readdirSync(path.join(PRO_DIR, 'styles')).length : 0;
+  console.log(`\n  ✓ ScreenBench Pro 已安全校验并安装至 ${PRO_DIR}`);
+  console.log(`    - 已解锁 ${count} 套 Pro 旗舰风格，重新启动 screenbench serve 即可使用！\n`);
 }
 
 function getHardwareDeviceId() {

@@ -382,14 +382,15 @@ function renderFeedbackTab() {
 
 function mountShadowScreens() {
   const screens = state.data?.screens || [];
-  const styleCss = state.data?.styleCss || '';
-  const baseCss = state.data?.baseCss || '';
+  const safeStyleCss = String(state.data?.styleCss || '').replace(/<\/style/gi, '<\\/style');
+  const safeBaseCss = String(state.data?.baseCss || '').replace(/<\/style/gi, '<\\/style');
+  const frameCsp = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com https://cdn.screenbench.dev data:; img-src https: data: blob:;";
   document.querySelectorAll('.shadow-host[data-shadow-idx]').forEach((host) => {
     const idx = Number(host.dataset.shadowIdx);
     const sc = screens[idx];
     if (!sc) return;
-    // Isolate untrusted screen HTML inside an opaque-origin sandboxed iframe so scripts cannot touch MCP bridge `app`
-    const docHtml = `<!doctype html><html><head><meta charset="utf-8"><style>${baseCss}\n${styleCss}\nhtml,body{margin:0;padding:0;width:390px;height:844px;overflow:auto;}</style></head><body><div class="screen-root">${sc.html || ''}</div></body></html>`;
+    // Isolate untrusted screen HTML inside an opaque-origin sandboxed iframe + strict meta CSP (REM-09, REM-20)
+    const docHtml = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${frameCsp}"><style>${safeBaseCss}\n${safeStyleCss}\nhtml,body{margin:0;padding:0;width:390px;height:844px;overflow:auto;}</style></head><body><div class="screen-root">${sc.html || ''}</div></body></html>`;
     host.textContent = '';
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');

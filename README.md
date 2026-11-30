@@ -117,7 +117,7 @@ args = ["mcp", "--dir", "./design"]
 | :--- | :--- |
 | **Design Context & Styles** | `get_design_context`, `list_styles`, `set_style`, `open_studio` |
 | **Multi-Screen Canvas** | `list_screens`, `read_screen`, `write_screen`, `delete_screen`, `screenshot_screen`, `open_workbench` |
-| **Multi-Project Workspace** | `list_projects`, `create_project`, `switch_project` |
+| **Multi-Project Workspace** | `list_projects`, `create_project`, `switch_project`, `sync_cloud_project` |
 | **Annotations & System** | `get_feedback`, `resolve_feedback`, `update_project_rules`, `list_components`, `save_component` |
 
 ---

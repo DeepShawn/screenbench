@@ -57,8 +57,7 @@ export async function checkLatestVersion({ force = false, timeoutMs = 2500 } = {
   }
 
   let latest = current;
-  const customReg = String(process.env.NPM_CONFIG_REGISTRY || '').trim().replace(/\/+$/, '');
-  const registryBase = customReg.startsWith('https://') ? customReg : 'https://registry.npmjs.org';
+  const registryBase = 'https://registry.npmjs.org';
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -142,7 +141,10 @@ export async function runCliUpdate({ syncProOnly = false } = {}) {
 
 export async function runSelfUpdateAsync() {
   const info = await checkLatestVersion({ force: true, timeoutMs: 4000 });
-  const targetVer = SEMVER_RE.test(info.latest) ? info.latest : 'latest';
+  if (!info.hasUpdate || !SEMVER_RE.test(info.latest)) {
+    return { ok: true, skipped: true, version: info.current };
+  }
+  const targetVer = info.latest;
   return new Promise((resolve) => {
     const { cmd, args } = resolveNpmCommand(['install', '-g', '--ignore-scripts', `screenbench@${targetVer}`]);
     const child = spawn(cmd, args, {

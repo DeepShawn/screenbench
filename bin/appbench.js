@@ -29,7 +29,9 @@ const inBareHomeOrDesktop =
 
 const cmd = values.version ? 'version' : inBareHomeOrDesktop ? 'quickstart' : rawCmd || 'serve';
 const dir = path.resolve(values.dir || process.env.APPBENCH_DIR || 'design');
-const port = Number(values.port || process.env.APPBENCH_PORT || 4310);
+const hasExplicitDir = Boolean(values.dir || process.env.APPBENCH_DIR);
+const rawPort = Number(values.port || process.env.APPBENCH_PORT || 4310);
+const port = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65535 ? rawPort : 4310;
 
 const HELP = `ScreenBench — 面向 AI Agent 的多屏 UI 设计系统与 MCP 可视化工作台
 
@@ -42,6 +44,7 @@ const HELP = `ScreenBench — 面向 AI Agent 的多屏 UI 设计系统与 MCP �
   screenbench styles                                           列出全部可用视觉风格与适用场景
   screenbench update                                           一键升级 CLI 到最新 npm 版本（若已激活 Pro 自动同步最新商业包）
   screenbench activate <SCREENBENCH-PRO-KEY>                   输入激活码一键下载并解锁商业 Pro 风格库
+  screenbench install  <screenbench-pro.tar.gz>                离线安装 Pro 资产包到 ~/.appbench/pro/
 
 --dir    设计文件所在目录（默认 ./design）
 --port   工作台端口（默认 4310）
@@ -80,7 +83,7 @@ if (values.help || cmd === 'help') {
   startServer({ dir, port, autoPort: !values.port, lan: Boolean(values.lan) });
 } else if (cmd === 'mcp') {
   const { startMcp } = await import('../src/mcp.js');
-  await startMcp({ dir, port });
+  await startMcp({ dir, port, explicitDir: hasExplicitDir });
 } else if (cmd === 'context') {
   const { Project, listStyles, getActiveProjectDir } = await import('../src/project.js');
   const { buildDesignContextText } = await import('../src/mcp.js');
@@ -108,6 +111,9 @@ if (values.help || cmd === 'help') {
 } else if (cmd === 'activate') {
   const { activatePro } = await import('../src/activate-pro.js');
   await activatePro(positionals[1]);
+} else if (cmd === 'install') {
+  const { installPro } = await import('../src/activate-pro.js');
+  installPro(positionals[1]);
 } else {
   console.error(`未知命令: ${cmd}\n\n${HELP}`);
   process.exit(1);

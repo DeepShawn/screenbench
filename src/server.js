@@ -26,6 +26,7 @@ import { renderScreen, renderComponent } from './render.js';
 import { MOTIONS, renderMotion, motionPrompt } from './motions.js';
 import { rewriteAssetUrls } from './cdn.js';
 import { getLocalVersion, checkLatestVersion, runSelfUpdateAsync } from './updater.js';
+import { syncProjectToCloud } from './cloud-sync.js';
 
 export function lanIp() {
   for (const list of Object.values(os.networkInterfaces())) {
@@ -114,8 +115,11 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
   let activePort = port;
   let dirWatcher = null;
   let pollInterval = null;
-  const bindHost = lan ? '0.0.0.0' : '127.0.0.1';
+  const bindHost = undefined; // Dual-stack (::1 + 127.0.0.1 for macOS/Cursor localhost; non-loopback sockets destroyed on TCP connect unless --lan)
   const lanToken = lan ? crypto.randomBytes(16).toString('hex') : '';
+  const csrfToken = crypto.randomBytes(16).toString('hex');
+  const PREVIEW_CSP = "sandbox allow-scripts; default-src 'self' 'unsafe-inline' data: blob: https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.screenbench.dev; connect-src 'none'";
+  const SHELL_CSP = "frame-ancestors 'self' vscode-webview: https://*.vscode-cdn.net";
 
   const send = (res, code, body, type = 'application/json', extraHeaders = {}) => {
     res.writeHead(code, {
@@ -163,8 +167,10 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
     });
 
   const broadcast = (msg) => {
-    const s = `data: ${JSON.stringify(msg)}\n\n`;
-    for (const c of clients) c.write(s);
+    for (const c of clients) {
+      const payload = c.__isLoopback ? msg : { ...msg, dir: msg.dir ? path.basename(msg.dir) : '' };
+      c.write(`data: ${JSON.stringify(payload)}\n\n`);
+    }
   };
 
   const server = http.createServer(async (req, res) => {
@@ -181,19 +187,37 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
       return send(res, 403, { error: 'Forbidden host' });
     }
 
-    // 2. Cross-site Fetch Metadata & Origin guard — blocks cross-site CSRF / data exfiltration from malicious webpages
-    const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-    if (secFetchSite === 'cross-site') {
-      return send(res, 403, { error: 'Cross-site requests are forbidden' });
-    }
-    if (req.headers.origin) {
+    // 2. Origin, Referer & CSRF Token guard — blocks external websites & cross-port localhost (:3000)
+    //    while keeping VS Code / Cursor Simple Browser (`vscode-webview://`) 100% functional!
+    const rawOrigin = String(req.headers.origin || '').trim();
+    if (rawOrigin && !rawOrigin.startsWith('vscode-webview://')) {
+      if (rawOrigin === 'null') {
+        return send(res, 403, { error: 'Sandboxed opaque origin forbidden' });
+      }
       try {
-        const originHost = new URL(String(req.headers.origin)).host.toLowerCase();
+        const originHost = new URL(rawOrigin).host.toLowerCase();
         if (!allowedHosts.has(originHost)) {
           return send(res, 403, { error: 'Untrusted Origin' });
         }
       } catch {
         return send(res, 403, { error: 'Malformed Origin' });
+      }
+    }
+    const rawRef = String(req.headers.referer || '').trim();
+    if (rawRef && /^https?:\/\//i.test(rawRef)) {
+      try {
+        const refHost = new URL(rawRef).host.toLowerCase();
+        if (!allowedHosts.has(refHost)) {
+          return send(res, 403, { error: 'Cross-origin referer forbidden' });
+        }
+      } catch {}
+    }
+
+    // Per-instance CSRF token check on all mutating / sensitive POST & DELETE requests (REM-07)
+    if (req.method === 'POST' || req.method === 'DELETE' || req.method === 'PUT' || req.method === 'PATCH') {
+      const hdrTok = String(req.headers['x-sb-token'] || '');
+      if (hdrTok.length !== csrfToken.length || !crypto.timingSafeEqual(Buffer.from(hdrTok), Buffer.from(csrfToken))) {
+        return send(res, 403, { error: 'Missing or invalid X-SB-Token' });
       }
     }
 
@@ -224,6 +248,8 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
       '/api/self-update',
       '/api/local-activate',
       '/api/local-key',
+      '/api/cloud-sync',
+      '/api/projects',
       '/api/projects/create',
       '/api/projects/switch',
       '/api/projects/rename',
@@ -231,8 +257,9 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
       '/api/rules',
       '/api/style',
       '/api/component',
+      '/api/feedback',
     ]);
-    if (!isLoopback && (privilegedPaths.has(p) || p.startsWith('/api/component/'))) {
+    if (!isLoopback && (privilegedPaths.has(p) || p.startsWith('/api/component/') || p.startsWith('/api/feedback/'))) {
       return send(res, 403, { error: 'Privileged actions are restricted to localhost' });
     }
 
@@ -252,7 +279,16 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
       }
       if (req.method === 'GET' && STATIC[p]) {
         const f = STATIC[p];
-        const extra = setLanCookie ? { 'set-cookie': setLanCookie } : {};
+        const extra = { 'content-security-policy': SHELL_CSP, ...(setLanCookie ? { 'set-cookie': setLanCookie } : {}) };
+        if (p === '/') {
+          const html = fs
+            .readFileSync(path.join(ROOT, 'workbench', f), 'utf8')
+            .replace(
+              '<script type="module" src="/app.js"></script>',
+              `<script>window.__SB_CSRF__=${JSON.stringify(csrfToken)};</script>\n<script type="module" src="/app.js"></script>`,
+            );
+          return send(res, 200, html, 'text/html', extra);
+        }
         return send(res, 200, fs.readFileSync(path.join(ROOT, 'workbench', f)), TYPES[path.extname(f)], extra);
       }
       if (p === '/api/motions' && req.method === 'GET') {
@@ -281,7 +317,7 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
         const id = decodeURIComponent(p.slice(8));
         const html = renderMotion(id, url.searchParams.get('theme') || 'dark');
         if (!html) return send(res, 404, 'not found', 'text/plain');
-        return send(res, 200, html, 'text/html');
+        return send(res, 200, html, 'text/html', { 'content-security-policy': PREVIEW_CSP });
       }
       if (p === '/api/version' && req.method === 'GET') {
         const info = await checkLatestVersion({ force: url.searchParams.get('force') === '1' });
@@ -332,6 +368,15 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
         if (!fs.existsSync(licFile)) return send(res, 404, { ok: false, error: '未激活本地 Pro' });
         const lic = JSON.parse(fs.readFileSync(licFile, 'utf8'));
         return send(res, 200, { ok: true, licenseKey: String(lic?.licenseKey || '') });
+      }
+      if (p === '/api/cloud-sync' && req.method === 'POST') {
+        await readJsonBody(req);
+        try {
+          const out = await syncProjectToCloud(project);
+          return send(res, out.ok ? 200 : out.status || 400, out);
+        } catch (err) {
+          return send(res, 500, { ok: false, error: err?.message || '云端同步失败' });
+        }
       }
       if (p === '/api/state' && req.method === 'GET') {
         const st = project.state;
@@ -441,7 +486,9 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
         const comp = project.readComponent(decodeURIComponent(p.slice(11)));
         if (!comp) return send(res, 404, 'not found', 'text/plain');
         const styleId = url.searchParams.get('style') || project.state.style;
-        return send(res, 200, renderComponent({ styleId, component: comp, project }), 'text/html');
+        return send(res, 200, renderComponent({ styleId, component: comp, project }), 'text/html', {
+          'content-security-policy': PREVIEW_CSP,
+        });
       }
       if (p.startsWith('/api/style-prompt/') && req.method === 'GET') {
         const styleId = decodeURIComponent(p.slice(18));
@@ -516,7 +563,9 @@ ${!screenName && scList.length > 1 ? `\n（该风格共含 ${scList.length} 张�
         const [styleId, name] = p.slice(10).split('/').map(decodeURIComponent);
         const frag = readShowcase(styleId, name);
         if (frag == null) return send(res, 404, 'not found', 'text/plain');
-        return send(res, 200, renderScreen({ styleId, fragment: frag, interactive: false }), 'text/html');
+        return send(res, 200, renderScreen({ styleId, fragment: frag, interactive: false }), 'text/html', {
+          'content-security-policy': PREVIEW_CSP,
+        });
       }
       if (p.startsWith('/app-fonts/') && req.method === 'GET') {
         const name = path.basename(decodeURIComponent(p.slice(11)));
@@ -555,7 +604,9 @@ ${!screenName && scList.length > 1 ? `\n（该风格共含 ${scList.length} 张�
         const frag = project.readScreen(decodeURIComponent(p.slice(8)));
         if (frag == null) return send(res, 404, 'not found', 'text/plain');
         const styleId = url.searchParams.get('style') || project.state.style;
-        return send(res, 200, renderScreen({ styleId, fragment: frag, interactive: url.searchParams.has('edit'), project }), 'text/html');
+        return send(res, 200, renderScreen({ styleId, fragment: frag, interactive: url.searchParams.has('edit'), project }), 'text/html', {
+          'content-security-policy': PREVIEW_CSP,
+        });
       }
       if (p === '/api/qr' && req.method === 'GET') {
         const qrUrl = lan
@@ -591,6 +642,7 @@ ${!screenName && scList.length > 1 ? `\n（该风格共含 ${scList.length} 张�
       if (p === '/events' && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
         res.write('retry: 1000\n\n');
+        res.__isLoopback = isLoopback;
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return;
@@ -703,7 +755,7 @@ ${!screenName && scList.length > 1 ? `\n（该风格共含 ${scList.length} 张�
     if (e.code === 'EADDRINUSE' && autoPort && attempts < 15) {
       attempts++;
       activePort++;
-      server.listen(activePort, bindHost);
+      server.listen(activePort);
       return;
     }
     if (quiet) {
@@ -713,7 +765,7 @@ ${!screenName && scList.length > 1 ? `\n（该风格共含 ${scList.length} 张�
     console.error(e.code === 'EADDRINUSE' ? `端口 ${activePort} 已被占用，可用 --port 指定其他端口` : e);
     process.exit(1);
   });
-  server.listen(activePort, bindHost, () => {
+  server.listen(activePort, () => {
     if (onReady) onReady(activePort);
     if (quiet) {
       console.error(`[screenbench] Visual Workbench running at http://localhost:${activePort}/#project`);

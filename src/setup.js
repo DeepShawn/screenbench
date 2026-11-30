@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { assertSafeProjectDir } from './project.js';
 
 function resolveBinPath() {
   try {
@@ -29,6 +30,9 @@ function buildGuiEnv() {
 function mergeJsonMcp(filePath, entryName, serverCfg, { restrictMode = false } = {}) {
   let data = {};
   if (fs.existsSync(filePath)) {
+    if (fs.lstatSync(filePath).isSymbolicLink()) {
+      throw new Error(`配置文件 ${filePath} 是符号链接，出于安全考虑已跳过自动写入`);
+    }
     const raw = fs.readFileSync(filePath, 'utf8').trim();
     if (raw) {
       try {
@@ -46,30 +50,65 @@ function mergeJsonMcp(filePath, entryName, serverCfg, { restrictMode = false } =
     data.mcpServers = {};
   }
   data.mcpServers[entryName] = serverCfg;
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.mkdirSync(path.dirname(filePath), restrictMode ? { recursive: true, mode: 0o700 } : { recursive: true });
   const writeOpts = restrictMode ? { encoding: 'utf8', mode: 0o600 } : 'utf8';
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n', writeOpts);
 }
 
+/** Line-by-line TOML section merger — avoids invalid JS `\z` regex bug and preserves all other sections intact (REM-14). */
 function mergeCodexToml(filePath, absDir, binCmd, guiEnv) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  let cur = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
-  const envPart = guiEnv?.PATH ? `\n[mcp_servers.screenbench.env]\nPATH = ${JSON.stringify(guiEnv.PATH)}\n` : '';
-  const block = `[mcp_servers.screenbench]\ncommand = ${JSON.stringify(binCmd)}\nargs = ["mcp", "--dir", ${JSON.stringify(absDir)}]${envPart}`;
-  if (/^\[mcp_servers\.screenbench\]\s*$/m.test(cur)) {
-    cur = cur.replace(/^\[mcp_servers\.screenbench(?:\.env)?\]\s*$[\s\S]*?(?=^\[|\z)/gm, '').trimEnd();
-    fs.writeFileSync(filePath, `${cur}\n\n${block.trimEnd()}\n`, { encoding: 'utf8', mode: 0o600 });
-  } else {
-    const sep = cur && !cur.endsWith('\n') ? '\n\n' : cur ? '\n' : '';
-    fs.writeFileSync(filePath, `${cur}${sep}${block.trimEnd()}\n`, { encoding: 'utf8', mode: 0o600 });
+  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+  if (fs.existsSync(filePath) && fs.lstatSync(filePath).isSymbolicLink()) {
+    throw new Error(`配置文件 ${filePath} 是符号链接，出于安全考虑已跳过自动写入`);
   }
+  const cur = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
+  const newSectionLines = [
+    '[mcp_servers.screenbench]',
+    `command = ${JSON.stringify(binCmd)}`,
+    `args = ["mcp", "--dir", ${JSON.stringify(absDir)}]`,
+  ];
+  if (guiEnv?.PATH) {
+    newSectionLines.push('', '[mcp_servers.screenbench.env]', `PATH = ${JSON.stringify(guiEnv.PATH)}`);
+  }
+
+  const lines = cur.split(/\r?\n/);
+  const out = [];
+  let skipping = false;
+  let replaced = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^\[.+\]$/.test(trimmed)) {
+      const isSbSection =
+        trimmed === '[mcp_servers.screenbench]' || trimmed.startsWith('[mcp_servers.screenbench.');
+      if (isSbSection) {
+        if (!replaced) {
+          out.push(...newSectionLines);
+          replaced = true;
+        }
+        skipping = true;
+        continue;
+      }
+      skipping = false;
+    }
+    if (!skipping) out.push(line);
+  }
+
+  if (!replaced) {
+    while (out.length > 0 && out[out.length - 1] === '') out.pop();
+    if (out.length > 0) out.push('');
+    out.push(...newSectionLines);
+  }
+
+  const finalToml = out.join('\n').trimEnd() + '\n';
+  fs.writeFileSync(filePath, finalToml, { encoding: 'utf8', mode: 0o600 });
 }
 
 export function runSetup({ target = 'all', dirArg = './design' } = {}) {
   const home = os.homedir();
   const norm = String(target || 'all').toLowerCase().trim();
   const relOrAbsDir = dirArg || './design';
-  const absDir = path.resolve(relOrAbsDir);
+  const absDir = assertSafeProjectDir(path.resolve(relOrAbsDir));
   const binCmd = resolveBinPath();
   const guiEnv = buildGuiEnv();
 

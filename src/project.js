@@ -41,6 +41,9 @@ const FORBIDDEN_HOME_SUBDIRS = [
   '.kube',
   '.npm',
   '.docker',
+  '.config',
+  'Library',
+  'AppData',
   '.gemini',
   '.claude',
   '.cursor',
@@ -48,18 +51,32 @@ const FORBIDDEN_HOME_SUBDIRS = [
   '.codeium',
 ];
 
+function resolveWithExistingAncestor(absPath) {
+  let cur = absPath;
+  const tail = [];
+  while (!fs.existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    tail.unshift(path.basename(cur));
+    cur = parent;
+  }
+  let realBase = cur;
+  try {
+    if (fs.existsSync(cur)) realBase = fs.realpathSync(cur);
+  } catch {}
+  return tail.length > 0 ? path.join(realBase, ...tail) : realBase;
+}
+
 /**
- * Validates that a project directory is never a system root, bare $HOME, or sensitive credential directory.
+ * Validates that a project directory is never a system root, bare $HOME, or sensitive credential directory
+ * (resolves ancestor symlinks even before the target leaf folder exists — REM-10).
  */
 export function assertSafeProjectDir(rawDir) {
   if (!rawDir || typeof rawDir !== 'string') {
     throw new Error('无效的项目目录路径');
   }
   const abs = path.resolve(rawDir);
-  let real = abs;
-  try {
-    if (fs.existsSync(abs)) real = fs.realpathSync(abs);
-  } catch {}
+  const real = resolveWithExistingAncestor(abs);
 
   const parsed = path.parse(real);
   if (real === parsed.root) {
@@ -82,9 +99,13 @@ export function assertSafeProjectDir(rawDir) {
     throw new Error('安全保护：禁止直接将用户主目录 (~) 作为设计目录，请使用子目录（如 ./design）');
   }
 
-  const realProDir = path.resolve(PRO_DIR);
-  if (real === realProDir || real.startsWith(realProDir + path.sep)) {
-    throw new Error('安全保护：禁止将 Pro 授权缓存目录作为项目目录');
+  const realAppbenchHome = resolveWithExistingAncestor(APPBENCH_HOME);
+  const realManagedProjects = resolveWithExistingAncestor(WORKSPACE_PROJECTS_DIR);
+  if (
+    (real === realAppbenchHome || real.startsWith(realAppbenchHome + path.sep)) &&
+    !real.startsWith(realManagedProjects + path.sep)
+  ) {
+    throw new Error('安全保护：禁止将 ~/.appbench 内部配置或授权目录作为项目目录');
   }
 
   for (const sub of FORBIDDEN_HOME_SUBDIRS) {
@@ -101,9 +122,18 @@ export function assertSafeProjectDir(rawDir) {
 export function styleDir(id) {
   const safeId = slug(id);
   if (!safeId) return path.join(STYLES_DIR, '_invalid_');
+  // Built-in free styles can never be shadowed/overwritten by ~/.appbench/pro/styles (REM-12)
+  const builtinPath = path.join(STYLES_DIR, safeId);
+  const builtinMeta = path.join(builtinPath, 'meta.json');
+  if (fs.existsSync(builtinMeta)) {
+    try {
+      const m = JSON.parse(fs.readFileSync(builtinMeta, 'utf8'));
+      if (m.tier !== 'pro') return builtinPath;
+    } catch {}
+  }
   const proPath = path.join(PRO_DIR, 'styles', safeId);
   if (fs.existsSync(path.join(proPath, 'meta.json'))) return proPath;
-  return path.join(STYLES_DIR, safeId);
+  return builtinPath;
 }
 
 export const slug = (s) =>

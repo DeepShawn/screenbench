@@ -84,13 +84,25 @@ export function expandComponents(html, project) {
   return { html: out, css: [...usedCss.values()].join('\n') };
 }
 
+export function sanitizeCssBlock(css) {
+  return String(css || '')
+    .replace(/<\/style/gi, '<\\/style')
+    .replace(/@import\s+(?:url\()?(['"]?)(?!https:\/\/fonts\.googleapis\.com\/)[^)'";]+\1\)?\s*;?/gi, '/* blocked external @import */');
+}
+
 function splitFontImports(css) {
   const links = [];
-  const cleaned = String(css || '').replace(/@import\s+url\((['"]?)(https?:\/\/[^)'"]+)\1\)\s*;/g, (_, _q, url) => {
-    links.push(`<link rel="stylesheet" href="${url}" media="print" onload="this.media='all'">`);
+  const cleaned = String(css || '').replace(/@import\s+url\((['"]?)(https?:\/\/[^)'"]+)\1\)\s*;/gi, (_, _q, url) => {
+    try {
+      const u = new URL(url);
+      if (u.protocol === 'https:' && u.hostname === 'fonts.googleapis.com') {
+        const safeHref = u.toString().replace(/"/g, '&quot;');
+        links.push(`<link rel="stylesheet" href="${safeHref}" media="print" onload="this.media='all'">`);
+      }
+    } catch {}
     return '';
   });
-  return { links: links.join('\n'), css: cleaned };
+  return { links: links.join('\n'), css: sanitizeCssBlock(cleaned) };
 }
 
 // 当用户在桌面浏览器（如 Codex 内置网页预览）直接打开单个 /screen/xxx 时，自动套上 390×844 手机样机框并提供进入完整多屏工作台的悬浮入口；在工作台 iframe 内嵌或手机窄屏下保持原样。
@@ -108,19 +120,20 @@ export function renderScreen({ styleId, fragment, interactive = false, project =
   const raw = String(fragment).replace(/^\s*<!--\s*title:.*?-->\s*/, '');
   const expanded = expandComponents(raw, project);
   const body = renderIcons(expanded.html);
-  const customTokens = project ? project.customTokens() : '';
+  const customTokens = sanitizeCssBlock(project ? project.customTokens() : '');
   const tok = splitFontImports(styleFile(styleId, 'tokens.css'));
+  const safeStyleComment = String(styleId || '').replace(/[^a-z0-9_-]/gi, '');
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 ${tok.links}
-<style>${baseCss()}
-/* ---- style: ${styleId} ---- */
+<style>${sanitizeCssBlock(baseCss())}
+/* ---- style: ${safeStyleComment} ---- */
 ${tok.css}
 /* ---- project custom tokens ---- */
 ${customTokens}
 /* ---- components css ---- */
-${expanded.css}</style>${STANDALONE_SHELL}</head>
+${sanitizeCssBlock(expanded.css)}</style>${STANDALONE_SHELL}</head>
 <body><div class="screen">${STATUSBAR}${body}${HOMEBAR}</div>${MICRO_JS}${CANVAS_BRIDGE}${interactive ? INSPECTOR : ''}</body></html>`;
 }
 
@@ -128,16 +141,17 @@ export function renderComponent({ styleId, component, project = null }) {
   const expanded = expandComponents(component.html, project);
   const filled = expanded.html.replace(/\{\{\s*([a-zA-Z0-9_-]+)(?:\s*\|\s*([^}]*))?\s*\}\}/g, (_, k, fb = '') => fb.trim() || k);
   const body = renderIcons(filled);
-  const customTokens = project ? project.customTokens() : '';
+  const customTokens = sanitizeCssBlock(project ? project.customTokens() : '');
+  const safeStyleComment = String(styleId || '').replace(/[^a-z0-9_-]/gi, '');
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>${baseCss()}
-/* ---- style: ${styleId} ---- */
-${styleFile(styleId, 'tokens.css')}
+<style>${sanitizeCssBlock(baseCss())}
+/* ---- style: ${safeStyleComment} ---- */
+${sanitizeCssBlock(styleFile(styleId, 'tokens.css'))}
 ${customTokens}
-${component.css || ''}
-${expanded.css}
+${sanitizeCssBlock(component.css || '')}
+${sanitizeCssBlock(expanded.css)}
 html,body{background:var(--bg);min-height:100%}
 .comp-stage{min-height:100vh;padding:18px;display:flex;flex-direction:column;justify-content:center}
 .page > *{animation:none!important}

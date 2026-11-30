@@ -1,5 +1,21 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const safeCssColor = (c) => (/^#[0-9a-fA-F]{3,8}$|^(?:rgb|hsl)a?\([0-9.,%\s]+\)$/.test(String(c || '').trim()) ? String(c).trim() : '#888888');
+
+// Automatically attach per-startup local workbench CSRF token (`X-SB-Token`) to same-origin local mutations (REM-07)
+if (typeof window !== 'undefined' && window.__SB_CSRF__) {
+  const _origFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const urlStr = typeof input === 'string' ? input : input?.url || '';
+    const method = String(init?.method || 'GET').toUpperCase();
+    if ((urlStr.startsWith('/api/') || urlStr.startsWith(location.origin + '/api/')) && method !== 'GET' && method !== 'HEAD') {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has('x-sb-token')) headers.set('x-sb-token', window.__SB_CSRF__);
+      return _origFetch(input, { ...init, headers });
+    }
+    return _origFetch(input, init);
+  };
+}
 const isSafeDataPng = (s) => typeof s === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s);
 const isSafePaypalUrl = (s) => {
   try {
@@ -337,6 +353,12 @@ let mcat = '全部';
 let motions = [];
 let galleryScroll = 0;
 let detailData = null; // { style, screens, isShowcase }
+let cloudProjects = [];
+let cloudActiveProject = null;
+let cloudProjectsLoaded = false;
+let cloudLoading = false;
+let sharedProjectData = null; // { slug, name, style, screens, shareToken }
+let defaultEmptyHtml = '';
 let zoom = Number(localStorage.getItem('ab-zoom')) || 0.7;
 let commenting = false;
 let pending = null;
@@ -382,6 +404,116 @@ function moveGlider(box) {
   g.style.transform = `translateX(${act.offsetLeft}px)`;
 }
 
+async function fetchCloudProjects(slug = '') {
+  if (!IS_PUBLIC_DEMO || !authAccessToken || !proUnlocked) return;
+  cloudLoading = true;
+  if (view === 'project') renderCloudEmptyState();
+  try {
+    const q = slug ? `?slug=${encodeURIComponent(slug)}` : '';
+    const r = await fetch(`/api/pro/projects${q}`, {
+      headers: { authorization: `Bearer ${authAccessToken}` },
+    });
+    const d = await r.json().catch(() => null);
+    if (r.ok && d?.ok) {
+      cloudProjects = Array.isArray(d.projects) ? d.projects : [];
+      cloudActiveProject = d.project || null;
+      cloudProjectsLoaded = true;
+    }
+  } catch {}
+  cloudLoading = false;
+  if (view === 'project' && state) render();
+}
+
+async function openSharedProject(shareToken) {
+  const tok = String(shareToken || '').trim();
+  if (!tok) return;
+  try {
+    const r = await fetch(`/api/pro/projects?share=${encodeURIComponent(tok)}`);
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d?.ok || !d.project) {
+      toast(d?.error || (abLang === 'en' ? 'Shared project not found or removed.' : '未找到该分享项目，可能已被删除'));
+      return;
+    }
+    sharedProjectData = d.project;
+    view = 'share';
+    $('#stage')?.scrollTo({ top: 0, left: 0 });
+    if (state) render();
+  } catch {
+    toast(abLang === 'en' ? 'Failed to load shared project.' : '加载分享项目失败，请稍后重试');
+  }
+}
+
+function restoreDefaultEmpty() {
+  const emptyEl = $('#empty');
+  if (!emptyEl) return;
+  if (!defaultEmptyHtml) defaultEmptyHtml = emptyEl.innerHTML;
+  else if (emptyEl.dataset.cloudMode === '1') {
+    emptyEl.innerHTML = defaultEmptyHtml;
+    emptyEl.dataset.cloudMode = '0';
+  }
+}
+
+function renderCloudEmptyState() {
+  const emptyEl = $('#empty');
+  if (!emptyEl) return;
+  if (!defaultEmptyHtml) defaultEmptyHtml = emptyEl.innerHTML;
+  emptyEl.dataset.cloudMode = '1';
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+
+  if (!proUnlocked) {
+    emptyEl.innerHTML = `<div class="empty-in">
+      <span class="t-eyebrow">PRO CLOUD</span>
+      <p class="sec-h2">${en ? 'Cloud Project Sync & Live Share' : '多屏项目云端同步与分享'}</p>
+      <ol class="steps">
+        <li><b>${en ? 'Free Local Multi-Screen Build' : '本地零成本多屏生成'}</b><span>${en ? 'Generate unlimited multi-screen flows locally via Cursor, Claude Code, or Codex.' : '免费版支持在本地工作台无限生成多屏原型、点选批注与局域网扫码预览。'}</span></li>
+        <li><b>${en ? '1-Click Sync to Personal Cloud' : 'Pro 一键同步至官网个人空间'}</b><span>${en ? 'Click "☁️ Sync Cloud" in your local workbench or ask your Agent to call sync_cloud_project.' : '开通 Pro 后，在本地点击「☁️ 同步云端」或对 Agent 说“调用 sync_cloud_project”即可上传。'}</span></li>
+        <li><b>${en ? 'Preview Anywhere & Share Live Links' : '手机/电脑随时查看与公开分享'}</b><span>${en ? 'Open your projects on any device and copy a 1-click live preview link for clients or teammates.' : '登录官网即可跨端浏览你的全部多屏项目，并一键复制免登录在线预览链接发给客户或队友。'}</span></li>
+      </ol>
+      <div class="cloud-empty-acts">
+        <button type="button" class="cloud-cta-btn is-primary" data-cloud-act="unlock">${en ? 'Unlock Pro · $14.9' : '解锁 Pro 开启云空间 · ¥99'}</button>
+        ${!currentUser ? `<button type="button" class="cloud-cta-btn" data-cloud-act="signin">${en ? 'Sign in to Pro Account' : '登录已有 Pro 账号'}</button>` : ''}
+      </div>
+    </div>`;
+    return;
+  }
+
+  if (cloudLoading && !cloudProjectsLoaded) {
+    emptyEl.innerHTML = `<div class="empty-in">
+      <span class="t-eyebrow">SYNCING</span>
+      <p class="sec-h2">${en ? 'Loading Cloud Projects…' : '正在同步你的云端项目…'}</p>
+    </div>`;
+    return;
+  }
+
+  const syncPrompt = en
+    ? 'Call sync_cloud_project to sync my current project to ScreenBench Cloud.'
+    : '请调用 sync_cloud_project 将当前项目同步到官网云空间';
+  emptyEl.innerHTML = `<div class="empty-in">
+    <span class="t-eyebrow">PRO CLOUD · READY</span>
+    <p class="sec-h2">${en ? 'Your Cloud Workspace is Ready' : '你的 Pro 云端项目空间已就绪'}</p>
+    <ol class="steps">
+      <li><b>${en ? 'Method 1 · Local Workbench Button' : '方式一 · 本地工作台一键上传'}</b><span>${en ? 'Open your local workbench (http://localhost:4310/#project) and click "☁️ Sync Cloud" in the top bar.' : '在本地工作台顶部项目栏点击「☁️ 同步云端」，即可将多屏画布实时上传到这里。'}</span></li>
+      <li><b>${en ? 'Method 2 · Ask Your AI Agent' : '方式二 · 让 AI Agent 直接同步'}</b>
+        <div class="code"><pre>${esc(syncPrompt)}</pre><button class="copy" type="button" data-cloud-copy="${esc(syncPrompt)}">${en ? 'Copy' : '复制'}</button></div>
+      </li>
+    </ol>
+  </div>`;
+}
+
+$('#empty')?.addEventListener('click', async (e) => {
+  const actBtn = e.target.closest('button[data-cloud-act]');
+  if (actBtn) {
+    if (actBtn.dataset.cloudAct === 'unlock') openProModal();
+    else if (actBtn.dataset.cloudAct === 'signin') openAuthModal();
+    return;
+  }
+  const copyBtn = e.target.closest('button[data-cloud-copy]');
+  if (copyBtn) {
+    try { await navigator.clipboard.writeText(copyBtn.dataset.cloudCopy || ''); } catch {}
+    toast(abLang === 'en' ? 'Sync prompt copied ✓' : '同步指令已复制，直接发给 Agent 即可 ✓');
+  }
+});
+
 function render() {
   if (!state) return;
   document.querySelectorAll('#mode button').forEach((b) =>
@@ -389,23 +521,30 @@ function render() {
       'is-on',
       (b.dataset.m === 'gallery' && (view === 'gallery' || view === 'detail')) ||
         (b.dataset.m === 'motion' && view === 'motion') ||
-        (b.dataset.m === 'project' && view === 'project') ||
+        (b.dataset.m === 'project' && (view === 'project' || view === 'share')) ||
         (b.dataset.m === 'system' && view === 'system') ||
         (b.dataset.m === 'agent' && view === 'agent'),
     ),
   );
   requestAnimationFrame(() => moveGlider($('#mode')));
 
+  const activeCloudScreens = IS_PUBLIC_DEMO ? (cloudActiveProject?.screens || []) : [];
+  const hasProjectRail = IS_PUBLIC_DEMO
+    ? view === 'project' && proUnlocked && activeCloudScreens.length > 0
+    : view === 'project' && state.screens.length > 0;
+
   // top bar center & tools
-  const isRail = (view === 'project' && state.screens.length > 0) || view === 'detail';
+  const isRail = hasProjectRail || view === 'detail' || view === 'share';
   document.body.classList.toggle('is-rail-view', isRail);
   $('#cats').hidden = view !== 'gallery';
-  $('#detailBar').hidden = view !== 'detail';
-  $('#projBar').hidden = view !== 'project' && view !== 'system';
-  $('#zoomWrap').hidden = view === 'gallery' || view === 'system' || view === 'motion' || view === 'agent';
-  $('#commentBtn').hidden = view !== 'project';
-  $('#qrBtn').hidden = view !== 'project';
-  $('#fbBtn').hidden = view !== 'project';
+  $('#detailBar').hidden = view !== 'detail' && view !== 'share';
+  $('#projBar').hidden = IS_PUBLIC_DEMO ? !(view === 'project' && proUnlocked && cloudProjects.length > 0) : (view !== 'project' && view !== 'system');
+  $('#zoomWrap').hidden = !isRail;
+  $('#commentBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
+  $('#qrBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
+  $('#fbBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
+
+  if ($('#copyStyleBtn')) $('#copyStyleBtn').hidden = view === 'share';
 
   // main stage sections
   $('#gallery').hidden = view !== 'gallery';
@@ -425,6 +564,20 @@ function render() {
     $('#rail').hidden = true;
     $('#empty').hidden = true;
     renderAgentHub();
+  } else if (view === 'share' && sharedProjectData) {
+    const en = typeof abLang !== 'undefined' && abLang === 'en';
+    $('#empty').hidden = true;
+    $('#detailName').textContent = sharedProjectData.name || 'Shared Project';
+    $('#detailEn').textContent = en
+      ? `${sharedProjectData.screens?.length || 0} screens · Shared Live Preview`
+      : `共 ${sharedProjectData.screens?.length || 0} 屏 · 云端公开预览`;
+    $('#applyBtn').textContent = en ? '🔗 Copy Share Link' : '🔗 复制分享链接';
+    renderRail(sharedProjectData.screens || [], {
+      isProject: false,
+      styleId: sharedProjectData.style || 'calm',
+      isShowcase: false,
+      cloudKey: `share:${sharedProjectData.shareToken || sharedProjectData.slug}:${sharedProjectData.updatedAt || ''}`,
+    });
   } else if (view === 'detail' && detailData) {
     const en = typeof abLang !== 'undefined' && abLang === 'en';
     const ds = detailData.style;
@@ -441,13 +594,58 @@ function render() {
       isShowcase: detailData.isShowcase,
     });
   } else if (view === 'project') {
-    const cur = state.styles.find((s) => s.id === state.style);
     const en = typeof abLang !== 'undefined' && abLang === 'en';
-    $('#proj').textContent = state.project;
-    if ($('#projScreenCnt')) $('#projScreenCnt').textContent = en ? `${state.screens.length} scr` : `${state.screens.length} 屏`;
-    $('#projStyleBtn').innerHTML = `<span class="sw">${(cur?.swatch || []).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>${esc(en ? cur?.en || cur?.name || state.style : cur?.name || state.style)} · ${en ? 'Style' : '换风格'}`;
-    renderProjectPop();
-    renderRail(state.screens, { isProject: true, styleId: state.style, isShowcase: false });
+    if (IS_PUBLIC_DEMO) {
+      if ($('#projStyleBtn')) $('#projStyleBtn').hidden = true;
+      if ($('#projNewQuickBtn')) $('#projNewQuickBtn').hidden = true;
+      if ($('#projCloudSyncBtn')) $('#projCloudSyncBtn').hidden = true;
+      if (proUnlocked && !cloudProjectsLoaded && !cloudLoading && authAccessToken) {
+        fetchCloudProjects();
+      }
+      if (!proUnlocked || !cloudActiveProject || !(cloudActiveProject.screens?.length > 0)) {
+        $('#rail').hidden = true;
+        $('#empty').hidden = false;
+        renderCloudEmptyState();
+      } else {
+        $('#proj').textContent = cloudActiveProject.name;
+        if ($('#projScreenCnt')) {
+          $('#projScreenCnt').textContent = en
+            ? `${cloudActiveProject.screens.length} scr`
+            : `${cloudActiveProject.screens.length} 屏`;
+        }
+        if ($('#projShareBtn')) {
+          $('#projShareBtn').hidden = !cloudActiveProject.shareUrl;
+          $('#projShareBtn').textContent = en ? '🔗 Share Link' : '🔗 分享链接';
+        }
+        renderProjectPop();
+        renderRail(cloudActiveProject.screens, {
+          isProject: false,
+          styleId: cloudActiveProject.style || 'calm',
+          isShowcase: false,
+          cloudKey: `cloud:${cloudActiveProject.slug}:${cloudActiveProject.updatedAt || ''}`,
+        });
+      }
+    } else {
+      restoreDefaultEmpty();
+      const cur = state.styles.find((s) => s.id === state.style);
+      $('#proj').textContent = state.project;
+      if ($('#projScreenCnt')) $('#projScreenCnt').textContent = en ? `${state.screens.length} scr` : `${state.screens.length} 屏`;
+      if ($('#projStyleBtn')) {
+        $('#projStyleBtn').hidden = false;
+        $('#projStyleBtn').innerHTML = `<span class="sw">${(cur?.swatch || []).map((c) => `<i style="background:${safeCssColor(c)}"></i>`).join('')}</span>${esc(en ? cur?.en || cur?.name || state.style : cur?.name || state.style)} · ${en ? 'Style' : '换风格'}`;
+      }
+      if ($('#projNewQuickBtn')) $('#projNewQuickBtn').hidden = false;
+      if ($('#projCloudSyncBtn')) {
+        $('#projCloudSyncBtn').hidden = state.screens.length === 0;
+        $('#projCloudSyncBtn').textContent = en ? '☁️ Sync Cloud' : '☁️ 同步云端';
+      }
+      if ($('#projShareBtn')) {
+        $('#projShareBtn').hidden = !state.cloudShareUrl;
+        $('#projShareBtn').textContent = en ? '🔗 Share Link' : '🔗 分享链接';
+      }
+      renderProjectPop();
+      renderRail(state.screens, { isProject: true, styleId: state.style, isShowcase: false });
+    }
   } else if (view === 'system') {
     $('#rail').hidden = true;
     $('#empty').hidden = true;
@@ -455,7 +653,7 @@ function render() {
     const en = typeof abLang !== 'undefined' && abLang === 'en';
     $('#proj').textContent = state.project;
     if ($('#projScreenCnt')) $('#projScreenCnt').textContent = en ? `${state.screens.length} scr` : `${state.screens.length} 屏`;
-    $('#projStyleBtn').innerHTML = `<span class="sw">${(cur?.swatch || []).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>${esc(en ? cur?.en || cur?.name || state.style : cur?.name || state.style)} · ${en ? 'Style' : '换风格'}`;
+    $('#projStyleBtn').innerHTML = `<span class="sw">${(cur?.swatch || []).map((c) => `<i style="background:${safeCssColor(c)}"></i>`).join('')}</span>${esc(en ? cur?.en || cur?.name || state.style : cur?.name || state.style)} · ${en ? 'Style' : '换风格'}`;
     renderProjectPop();
     renderSystem();
   }
@@ -549,7 +747,7 @@ function renderGallery() {
               <div class="gcard-title"><b>${esc(titlePrimary)}</b>${titleSub ? `<span>${esc(titleSub)}</span>` : ''}</div>
               <div class="gcard-scene">${esc(sceneTxt)}</div>
             </div>
-            <span class="sw">${(s.swatch || []).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>
+            <span class="sw">${(s.swatch || []).map((c) => `<i style="background:${safeCssColor(c)}"></i>`).join('')}</span>
           </div>
         </article>`;
       })
@@ -1005,6 +1203,11 @@ $('#agentSec')?.addEventListener('click', async (e) => {
 });
 
 $('#applyBtn').addEventListener('click', async () => {
+  if (view === 'share' && sharedProjectData) {
+    try { await navigator.clipboard.writeText(location.href); } catch {}
+    toast(abLang === 'en' ? 'Live share link copied ✓' : '在线预览分享链接已复制 ✓');
+    return;
+  }
   if (!detailData) return;
   const st = detailData.style;
   if (window.__APPBENCH_STATIC__) {
@@ -1258,10 +1461,10 @@ function makeFrame(s) {
   return { el, iframe, src: '' };
 }
 
-function renderRail(list, { isProject, styleId, isShowcase }) {
+function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
   const rail = $('#rail');
   const en = typeof abLang !== 'undefined' && abLang === 'en';
-  const projKey = isProject ? encodeURIComponent(state?.dir || 'default') : 'sc';
+  const projKey = cloudKey || (isProject ? encodeURIComponent(state?.dir || 'default') : 'sc');
   const keys = list.map((s) => `${projKey}:${styleId}:${s.name}`);
   for (const [k, f] of frames) if (!keys.includes(k)) { f.el.remove(); frames.delete(k); }
 
@@ -1286,7 +1489,15 @@ function renderRail(list, { isProject, styleId, isShowcase }) {
     const open = isProject ? state.feedback.filter((x) => !x.resolved && x.screen === s.name).length : 0;
     f.el.querySelector('.pins').textContent = open ? (en ? `${open} notes` : `${open} 条批注`) : '';
     const bezel = f.el.querySelector('.bezel');
-    if (s.previewImg) {
+    if (typeof s.renderedHtml === 'string' && s.renderedHtml) {
+      const docSig = `srcdoc:${projKey}:${s.name}:${s.renderedHtml.length}`;
+      if (f.src !== docSig) {
+        f.src = docSig;
+        bezel.innerHTML = `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="${esc(s.title)}"></iframe>`;
+        f.iframe = bezel.querySelector('iframe');
+        f.iframe.srcdoc = s.renderedHtml;
+      }
+    } else if (s.previewImg) {
       if (f.src !== s.previewImg) {
         f.src = s.previewImg;
         bezel.innerHTML = `<img class="preview-shot" src="${esc(s.previewImg)}" loading="lazy" alt="${esc(s.title)}">`;
@@ -1602,6 +1813,40 @@ function renderProjectPop() {
   const listEl = $('#projList');
   if (!listEl || !state) return;
   const en = typeof abLang !== 'undefined' && abLang === 'en';
+
+  if (IS_PUBLIC_DEMO) {
+    if ($('#projPopTitle')) {
+      $('#projPopTitle').textContent = en ? `Cloud Projects (${cloudProjects.length})` : `云端项目（${cloudProjects.length}）`;
+    }
+    if ($('#projPopNewBtn')) $('#projPopNewBtn').hidden = true;
+    if ($('#projRenameBtn')) $('#projRenameBtn').hidden = true;
+    if ($('#projPopDir')) $('#projPopDir').textContent = en ? 'Synced from Local Workbench' : '来自本地工作台同步';
+    listEl.innerHTML = cloudProjects
+      .map((p) => {
+        const isAct = cloudActiveProject?.slug === p.slug;
+        const stObj = state.styles?.find((s) => s.id === p.style);
+        const stLabel = en ? (stObj?.en || p.style) : (stObj?.name || p.style);
+        const swatch = stObj?.swatch || [];
+        return `<div class="proj-item${isAct ? ' is-active' : ''}" data-cloud-slug="${esc(p.slug)}">
+        <div class="proj-item-main">
+          <div class="proj-item-top">
+            <span class="sw">${swatch.slice(0, 3).map((c) => `<i style="background:${safeCssColor(c)}"></i>`).join('')}</span>
+            <b>${esc(p.name)}</b>
+            ${isAct ? `<span class="proj-active-tag">${en ? 'Active' : '当前'}</span>` : ''}
+          </div>
+          <div class="proj-item-sub">
+            <span>${Number(p.screenCount || 0)} ${en ? 'screens' : '屏'} · ${esc(stLabel)}</span>
+          </div>
+        </div>
+        <button type="button" class="proj-item-rm" data-rm-cloud="${esc(p.slug)}" title="${en ? 'Delete from cloud' : '从云端删除'}">×</button>
+      </div>`;
+      })
+      .join('');
+    return;
+  }
+
+  if ($('#projPopNewBtn')) $('#projPopNewBtn').hidden = false;
+  if ($('#projRenameBtn')) $('#projRenameBtn').hidden = false;
   const projs = state.projects || [];
   if ($('#projPopTitle')) {
     $('#projPopTitle').textContent = en ? `Projects (${projs.length})` : `我的项目列表（${projs.length}）`;
@@ -1619,7 +1864,7 @@ function renderProjectPop() {
         return `<div class="proj-item${p.active ? ' is-active' : ''}" data-proj-dir="${esc(p.dir)}">
         <div class="proj-item-main">
           <div class="proj-item-top">
-            <span class="sw">${(p.swatch || []).slice(0, 3).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>
+            <span class="sw">${(p.swatch || []).slice(0, 3).map((c) => `<i style="background:${safeCssColor(c)}"></i>`).join('')}</span>
             <b>${esc(p.name)}</b>
             ${p.active ? `<span class="proj-active-tag">${en ? 'Active' : '当前'}</span>` : ''}
           </div>
@@ -1677,6 +1922,38 @@ $('#npCancelBtn')?.addEventListener('click', closeNewProjModal);
 $('#newProjModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeNewProjModal(); });
 
 $('#projList')?.addEventListener('click', async (e) => {
+  const rmCloudBtn = e.target.closest('button[data-rm-cloud]');
+  if (rmCloudBtn && IS_PUBLIC_DEMO) {
+    e.stopPropagation();
+    const slug = rmCloudBtn.dataset.rmCloud;
+    const en = typeof abLang !== 'undefined' && abLang === 'en';
+    if (!window.confirm(en ? 'Delete this cloud project and its share link?' : '确定从官网云空间删除该项目及其分享链接吗？（本地文件不受影响）')) return;
+    const r = await fetch('/api/pro/projects', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${authAccessToken}`,
+      },
+      body: JSON.stringify({ action: 'delete', slug }),
+    });
+    if (r.ok) {
+      cloudProjectsLoaded = false;
+      await fetchCloudProjects();
+      setProjPop(false);
+      toast(en ? 'Cloud project deleted ✓' : '已从云空间移除 ✓');
+    }
+    return;
+  }
+  const cloudRow = e.target.closest('.proj-item[data-cloud-slug]');
+  if (cloudRow && IS_PUBLIC_DEMO) {
+    const slug = cloudRow.dataset.cloudSlug;
+    setProjPop(false);
+    if (slug && slug !== cloudActiveProject?.slug) {
+      await fetchCloudProjects(slug);
+      $('#stage')?.scrollTo({ top: 0, left: 0 });
+    }
+    return;
+  }
   const rmBtn = e.target.closest('button[data-rm-dir]');
   if (rmBtn) {
     e.stopPropagation();
@@ -1706,6 +1983,54 @@ $('#projList')?.addEventListener('click', async (e) => {
     $('#stage')?.scrollTo({ top: 0, left: 0 });
     toast(abLang === 'en' ? `Switched to "${state.project}"` : `已切换至项目「${state.project}」（Agent 已自动同步）`);
   }
+});
+
+$('#projCloudSyncBtn')?.addEventListener('click', async () => {
+  const btn = $('#projCloudSyncBtn');
+  if (!btn || IS_PUBLIC_DEMO) return;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  btn.disabled = true;
+  btn.textContent = en ? '☁️ Syncing…' : '☁️ 同步中…';
+  try {
+    const r = await fetch('/api/cloud-sync', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) {
+      if (r.status === 403 || d.code === 'PRO_REQUIRED') {
+        openProModal();
+      }
+      toast(d.error || (en ? 'Cloud sync failed' : '云端同步失败'));
+      return;
+    }
+    if (state) state.cloudShareUrl = d.shareUrl || '';
+    if ($('#projShareBtn') && d.shareUrl) {
+      $('#projShareBtn').hidden = false;
+    }
+    if (d.shareUrl) {
+      try { await navigator.clipboard.writeText(d.shareUrl); } catch {}
+    }
+    toast(
+      en
+        ? `✓ Synced "${d.name}" (${d.screenCount} screens) to Cloud! Live share link copied.`
+        : `✓ 已将「${d.name}」（${d.screenCount} 屏）同步至官网「项目」云空间！（分享链接已复制）`,
+    );
+  } catch {
+    toast(en ? 'Network error while syncing' : '云端同步网络异常，请稍后重试');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = en ? '☁️ Sync Cloud' : '☁️ 同步云端';
+  }
+});
+
+$('#projShareBtn')?.addEventListener('click', async () => {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const shareUrl = IS_PUBLIC_DEMO ? cloudActiveProject?.shareUrl : state?.cloudShareUrl;
+  if (!shareUrl) return;
+  try { await navigator.clipboard.writeText(shareUrl); } catch {}
+  toast(en ? 'Live share link copied ✓' : '在线多屏预览分享链接已复制 ✓');
 });
 
 $('#projRenameBtn')?.addEventListener('click', async () => {
@@ -1936,7 +2261,12 @@ async function syncUserProfile(session) {
   authAccessToken = session?.access_token || null;
   currentProfile = null;
   proEntitlement = null;
-  if (!currentUser && IS_PUBLIC_DEMO) proUnlocked = false;
+  if (!currentUser && IS_PUBLIC_DEMO) {
+    proUnlocked = false;
+    cloudProjects = [];
+    cloudActiveProject = null;
+    cloudProjectsLoaded = false;
+  }
   if (currentUser && sbClient) {
     try {
       const { data } = await sbClient
@@ -1954,6 +2284,7 @@ async function syncUserProfile(session) {
     } catch {}
   }
   renderAuthUi();
+  if (IS_PUBLIC_DEMO && view === 'project' && state) render();
   if (currentUser) {
     try {
       if (sessionStorage.getItem('ab-reopen-buy') === '1') {
@@ -2326,11 +2657,13 @@ function applyWorkbenchLang(nextLang) {
       ? [
           '<li>✓ All 38 multi-screen UI systems (13 Pro)</li>',
           '<li>✓ All 36 native micro-motions</li>',
+          '<li>✓ Cloud project sync & live share links</li>',
           '<li>✓ Offline CLI & MCP activation (2 devices)</li>',
         ].join('')
       : [
           '<li>✓ 全部 38 套多屏设计系统（含 13 套商业 Pro）</li>',
           '<li>✓ 全部 36 个原生微交互动效</li>',
+          '<li>✓ 官网云端项目同步与在线多屏分享链接</li>',
           '<li>✓ 支持 2 台个人设备 CLI / MCP 离线激活</li>',
         ].join('');
   }
@@ -2481,9 +2814,14 @@ load().then(() => {
   applyWorkbenchLang(abLang);
   const qs = new URLSearchParams(location.search);
   const targetStyle = qs.get('style') || (location.hash.startsWith('#style=') ? decodeURIComponent(location.hash.slice(7)) : '');
-  if (location.hash === '#project' || qs.get('view') === 'project') {
+  const shareTok = qs.get('share') || (location.hash.startsWith('#share=') ? decodeURIComponent(location.hash.slice(7)) : '');
+  const projSlug = location.hash.startsWith('#project=') ? decodeURIComponent(location.hash.slice(9)) : '';
+  if (shareTok) {
+    openSharedProject(shareTok);
+  } else if (location.hash === '#project' || projSlug || qs.get('view') === 'project') {
     view = 'project';
     render();
+    if (projSlug && IS_PUBLIC_DEMO && proUnlocked) fetchCloudProjects(projSlug);
   } else if (location.hash === '#agent' || qs.get('view') === 'agent') {
     view = 'agent';
     render();
@@ -2497,9 +2835,13 @@ load().then(() => {
 });
 window.addEventListener('hashchange', () => {
   if (location.hash === '#buy') openProModal();
-  else if (location.hash === '#project') {
+  else if (location.hash.startsWith('#share=')) {
+    openSharedProject(decodeURIComponent(location.hash.slice(7)));
+  } else if (location.hash === '#project' || location.hash.startsWith('#project=')) {
+    const slug = location.hash.startsWith('#project=') ? decodeURIComponent(location.hash.slice(9)) : '';
     view = 'project';
     render();
+    if (slug && IS_PUBLIC_DEMO && proUnlocked) fetchCloudProjects(slug);
   } else if (location.hash === '#agent') {
     view = 'agent';
     render();

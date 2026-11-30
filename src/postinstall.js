@@ -16,7 +16,7 @@ if (isGlobal) {
   try {
     const home = os.homedir();
     const defaultWorkspaceDir = path.join(home, '.appbench', 'projects', 'default');
-    fs.mkdirSync(defaultWorkspaceDir, { recursive: true });
+    fs.mkdirSync(defaultWorkspaceDir, { recursive: true, mode: 0o700 });
 
     const binScript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'appbench.js');
     const nodeExec = process.execPath;
@@ -31,13 +31,20 @@ if (isGlobal) {
     const mergeJson = (file) => {
       let data = {};
       if (fs.existsSync(file)) {
+        if (fs.lstatSync(file).isSymbolicLink()) return;
         const raw = fs.readFileSync(file, 'utf8').trim();
-        if (raw) data = JSON.parse(raw);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+          data = parsed;
+        }
       }
-      if (!data.mcpServers || typeof data.mcpServers !== 'object') data.mcpServers = {};
+      if (!data.mcpServers || typeof data.mcpServers !== 'object' || Array.isArray(data.mcpServers)) {
+        data.mcpServers = {};
+      }
       data.mcpServers.screenbench = globalServerCfg;
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
     };
 
     // 1. Cursor Global (~/.cursor/mcp.json — auto-enabled across all projects!)
@@ -52,18 +59,45 @@ if (isGlobal) {
     if (fs.existsSync(path.join(home, '.codeium'))) {
       try { mergeJson(path.join(home, '.codeium', 'windsurf', 'mcp_config.json')); } catch {}
     }
-    // 4. Codex Global (~/.codex/config.toml)
+    // 4. Codex Global (~/.codex/config.toml) — safe line-by-line TOML section merger (REM-14)
     if (fs.existsSync(path.join(home, '.codex'))) {
       try {
         const tomlFile = path.join(home, '.codex', 'config.toml');
-        let cur = fs.existsSync(tomlFile) ? fs.readFileSync(tomlFile, 'utf8') : '';
-        const block = `[mcp_servers.screenbench]\ncommand = ${JSON.stringify(nodeExec)}\nargs = [${JSON.stringify(binScript)}, "mcp", "--dir", ${JSON.stringify(defaultWorkspaceDir)}]\n\n[mcp_servers.screenbench.env]\nPATH = ${JSON.stringify(guiPath)}\n`;
-        if (/^\[mcp_servers\.screenbench\]\s*$/m.test(cur)) {
-          cur = cur.replace(/^\[mcp_servers\.screenbench(?:\.env)?\]\s*$[\s\S]*?(?=^\[|\z)/gm, '').trimEnd();
-          fs.writeFileSync(tomlFile, `${cur}\n\n${block}`, { mode: 0o600 });
-        } else {
-          const sep = cur && !cur.endsWith('\n') ? '\n\n' : cur ? '\n' : '';
-          fs.writeFileSync(tomlFile, `${cur}${sep}${block}`, { mode: 0o600 });
+        if (!fs.existsSync(tomlFile) || !fs.lstatSync(tomlFile).isSymbolicLink()) {
+          const cur = fs.existsSync(tomlFile) ? fs.readFileSync(tomlFile, 'utf8') : '';
+          const newSectionLines = [
+            '[mcp_servers.screenbench]',
+            `command = ${JSON.stringify(nodeExec)}`,
+            `args = [${JSON.stringify(binScript)}, "mcp", "--dir", ${JSON.stringify(defaultWorkspaceDir)}]`,
+            '',
+            '[mcp_servers.screenbench.env]',
+            `PATH = ${JSON.stringify(guiPath)}`,
+          ];
+          const lines = cur.split(/\r?\n/);
+          const out = [];
+          let skipping = false;
+          let replaced = false;
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (/^\[.+\]$/.test(trimmed)) {
+              if (trimmed === '[mcp_servers.screenbench]' || trimmed.startsWith('[mcp_servers.screenbench.')) {
+                if (!replaced) {
+                  out.push(...newSectionLines);
+                  replaced = true;
+                }
+                skipping = true;
+                continue;
+              }
+              skipping = false;
+            }
+            if (!skipping) out.push(line);
+          }
+          if (!replaced) {
+            while (out.length > 0 && out[out.length - 1] === '') out.pop();
+            if (out.length > 0) out.push('');
+            out.push(...newSectionLines);
+          }
+          fs.writeFileSync(tomlFile, out.join('\n').trimEnd() + '\n', { encoding: 'utf8', mode: 0o600 });
         }
       } catch {}
     }
