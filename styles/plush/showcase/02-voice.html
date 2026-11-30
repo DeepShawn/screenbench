@@ -1,0 +1,36 @@
+<!-- title: 行数计数 -->
+<header class="appbar" style="background:transparent">
+  <div class="appbar-left"><button class="icon-btn" style="background:rgba(255,255,255,.75)"><i data-icon="chevron-left"></i></button></div>
+  <div class="appbar-title">行数计数器</div>
+  <div class="appbar-right"><button class="tag" style="background:rgba(255,255,255,.85);color:#2e261d">奶油杯垫</button></div>
+</header>
+<main class="page" style="gap:14px;align-items:center;background:linear-gradient(180deg,#d3e6f9 0%,#eef5fc 40%,#fdfbf5 75%)">
+  <div class="stack" style="width:100%;--gap:3px">
+    <span class="t-caption" style="font-size:11px;letter-spacing:.06em">ROW COUNTER · 3.0MM</span>
+    <h1 style="font-size:26px;font-weight:700;font-variant-numeric:tabular-nums">第 <span id="knRow">14</span> / 20 行</h1>
+    <span class="t-caption">本行针法：2 短针 + 1 加针（共 36 针）</span>
+  </div>
+
+  <img src="/style-assets/plush/knit-cat.png" id="knImg" alt="编织计数" style="width:214px;height:214px;object-fit:contain;filter:drop-shadow(0 18px 24px rgba(52,86,128,.16));transition:transform .38s cubic-bezier(.34,1.56,.64,1)">
+
+  <div class="panel" style="width:100%;text-align:center;padding:13px 18px;font-size:13.5px;color:#2e261d">
+    提示：每织完一圈点下方黄色 <b>+1</b> 按钮记录行数
+  </div>
+
+  <div class="spread" style="width:76%;margin-top:auto;padding-bottom:8px">
+    <div class="stack" style="align-items:center;--gap:4px"><button class="icon-btn" id="knSub" style="width:48px;height:48px;background:#fff;box-shadow:var(--shadow);font-size:18px;font-weight:700">−</button><span class="t-caption" style="font-size:11px">撤回</span></div>
+    <div class="stack" style="align-items:center;--gap:4px"><button class="icon-btn" id="knAdd" style="width:58px;height:58px;background:#f2c64d;color:#2e261d;font-size:22px;font-weight:800;box-shadow:0 12px 24px -6px rgba(242,198,77,.65);transition:transform .32s cubic-bezier(.34,1.56,.64,1)">+1</button><span class="t-caption" style="font-size:11px">记一行</span></div>
+    <div class="stack" style="align-items:center;--gap:4px"><button class="icon-btn" id="knReset" style="width:48px;height:48px;background:#fff;box-shadow:var(--shadow)"><i data-icon="bookmark"></i></button><span class="t-caption" style="font-size:11px">标重点</span></div>
+  </div>
+  <script>(()=>{
+    const rEl=document.getElementById('knRow'),img=document.getElementById('knImg'),add=document.getElementById('knAdd'),sub=document.getElementById('knSub');
+    let r=14;
+    function bump(d){
+      if(window.__abCommenting)return;
+      r=Math.max(1,Math.min(20,r+d));rEl.textContent=r;
+      img.style.transform='scale(1.09) translateY(-6px)';add.style.transform='scale(.88)';
+      setTimeout(()=>{img.style.transform='';add.style.transform='';},220);
+    }
+    add.onclick=()=>bump(1);sub.onclick=()=>bump(-1);
+  })()</script>
+</main>

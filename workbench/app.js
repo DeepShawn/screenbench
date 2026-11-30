@@ -1,0 +1,2568 @@
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const isSafeDataPng = (s) => typeof s === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s);
+const isSafePaypalUrl = (s) => {
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' && (u.hostname === 'www.paypal.com' || u.hostname === 'www.sandbox.paypal.com');
+  } catch {
+    return false;
+  }
+};
+const safeAvatarUrl = (s) => {
+  try {
+    const u = new URL(String(s || ''));
+    if (u.protocol !== 'https:') return '';
+    if (u.hostname.endsWith('.googleusercontent.com') || u.hostname === 'avatars.githubusercontent.com') {
+      return u.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+};
+
+const IS_PUBLIC_DEMO = !!window.__APPBENCH_STATIC__ || new URLSearchParams(location.search).get('mode') === 'public';
+let proUnlocked = !IS_PUBLIC_DEMO;
+let checkoutCfg = null;
+
+async function loadCheckoutConfig() {
+  if (checkoutCfg) return checkoutCfg;
+  try {
+    const r = await fetch('/api/checkout/config');
+    if (r.ok) checkoutCfg = await r.json();
+  } catch {}
+  if (!checkoutCfg) {
+    checkoutCfg = {
+      pricing: { launchCny: 99, originalCny: 199, launchUsd: 14.9, originalUsd: 29 },
+      checkout: { cnUrl: '', globalUrl: '', contact: '' },
+    };
+  }
+  return checkoutCfg;
+}
+
+function setPayNotice(msg) {
+  const el = $('#proPayNotice');
+  if (!el) return;
+  if (!msg) { el.hidden = true; el.textContent = ''; return; }
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+let wxPollTimer = 0;
+function stopWxPoll() {
+  if (wxPollTimer) { clearInterval(wxPollTimer); wxPollTimer = 0; }
+}
+function hideWxQr() {
+  stopWxPoll();
+  const box = $('#wxQrBox');
+  if (box) box.hidden = true;
+}
+function startWxPoll(orderId, pollToken = '') {
+  stopWxPoll();
+  let ticks = 0;
+  wxPollTimer = setInterval(async () => {
+    ticks++;
+    if (ticks > 360) { stopWxPoll(); return; } // stop after ~15 min
+    try {
+      const ptParam = pollToken ? `&pt=${encodeURIComponent(pollToken)}` : '';
+      const r = await fetch(`/api/checkout/wechat-order?id=${encodeURIComponent(orderId)}${ptParam}`, {
+        headers: authAccessToken ? { authorization: `Bearer ${authAccessToken}` } : {},
+      });
+      const d = await r.json().catch(() => null);
+      if (r.ok && d?.status === 'paid') {
+        stopWxPoll();
+        const en = typeof abLang !== 'undefined' && abLang === 'en';
+        if (d.tier === 'pro' || d.upgraded) {
+          proUnlocked = true;
+          if (currentProfile) currentProfile.tier = 'pro';
+          await fetchProEntitlement();
+          renderAuthUi();
+          closeProModal();
+          toast(en ? 'WeChat Pay succeeded! ScreenBench Pro unlocked ✓' : '微信支付成功！ScreenBench Pro 已自动开通 ✓');
+        } else if (d.licenseKey) {
+          hideWxQr();
+          if ($('#proKeyInput')) $('#proKeyInput').value = d.licenseKey;
+          setPayNotice(
+            en
+              ? 'Payment received! Key auto-filled below — click Redeem to bind.'
+              : '微信支付成功！授权码已自动填入下方，点「激活」即可绑定。',
+          );
+        }
+      }
+    } catch {}
+  }, 2500);
+}
+
+function openProModal(label = '') {
+  const m = $('#proModal');
+  if (!m) return;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  if (label) $('#proTitle').textContent = en ? `Unlock Pro to copy "${label}"` : `首发 ¥99 买断，一键复刻「${label}」`;
+  else $('#proTitle').textContent = en ? 'Unlock All 13 Commercial Pro Styles & 36 Motions' : '解锁全部 13 套商业 Pro 风格与 36 个微动效';
+  setPayNotice('');
+  hideWxQr();
+  m.hidden = false;
+  loadCheckoutConfig();
+}
+function closeProModal() {
+  hideWxQr();
+  const m = $('#proModal');
+  if (m) m.hidden = true;
+}
+$('#proClose')?.addEventListener('click', closeProModal);
+$('#proModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeProModal(); });
+$('#topBuyBtn')?.addEventListener('click', () => openProModal());
+
+async function launchCheckout(channel) {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  hideWxQr();
+
+  // Local CLI workbench (:4310) delegates online account login & payment cleanly to screenbench.dev/studio/#buy
+  if (!IS_PUBLIC_DEMO) {
+    window.open('https://screenbench.dev/studio/#buy', '_blank', 'noopener');
+    setPayNotice(
+      en
+        ? 'Opened screenbench.dev/studio/#buy in a new tab. Sign in & complete payment there, then paste your license key below to install all 13 Pro styles locally!'
+        : '已在新标签页打开官网收银台（screenbench.dev）。登录并完成付款后，把专属授权码粘贴到下方点击「立即激活」，即可一键下载安装全部 13 套商业 Pro 风格到本机！',
+    );
+    return;
+  }
+
+  // Strictly require user login BEFORE generating any payment QR / PayPal order
+  if (!currentUser || !authAccessToken) {
+    try { sessionStorage.setItem('ab-reopen-buy', '1'); } catch {}
+    closeProModal();
+    openAuthModal();
+    setAuthMsg(
+      en
+        ? 'Please sign in first — ScreenBench Pro & your license key will bind to your account automatically after payment.'
+        : '请先登录账号再支付，付款完成后 Pro 权益与专属授权码将自动永久绑定到你的账号。',
+      'warn',
+    );
+    toast(en ? 'Please sign in before payment' : '请先登录账号后再支付');
+    return;
+  }
+
+  const cfg = await loadCheckoutConfig();
+
+  // Preferred CN path: WeChat Pay APIv3 Native QR (same architecture as sohobot-v3)
+  if (channel === 'cn' && cfg.wechat?.enabled) {
+    setPayNotice(en ? 'Generating WeChat Pay QR code…' : '正在生成微信支付二维码…');
+    try {
+      const r = await fetch('/api/checkout/wechat-order', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(authAccessToken ? { authorization: `Bearer ${authAccessToken}` } : {}),
+        },
+        body: JSON.stringify({ scene: 'native', userId: currentUser?.id || '' }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.qrDataUrl && isSafeDataPng(data.qrDataUrl)) {
+        setPayNotice('');
+        const yuanTxt = Number(data.amountYuan || 99).toFixed(2);
+        if ($('#wxQrTitle')) {
+          $('#wxQrTitle').textContent = en
+            ? `WeChat Pay ¥${yuanTxt}`
+            : `微信扫码 ¥${yuanTxt}`;
+        }
+        if ($('#wxQrImg')) $('#wxQrImg').src = data.qrDataUrl;
+        if ($('#wxQrOrd')) $('#wxQrOrd').textContent = `单号：${data.orderId}`;
+        if ($('#wxQrBox')) $('#wxQrBox').hidden = false;
+        startWxPoll(data.orderId, data.pollToken || '');
+        return;
+      }
+      setPayNotice(data.error || (en ? 'Could not create WeChat Pay order.' : '微信支付下单失败，请稍后重试。'));
+    } catch {
+      setPayNotice(en ? 'Network error creating WeChat Pay order.' : '网络异常，微信支付下单失败。');
+    }
+    return;
+  }
+
+  // Preferred Global path: PayPal REST API. Creates the order server-side so the amount and
+  // the buyer's user id are authoritative, and enables automatic Pro provisioning.
+  if (channel === 'global' && cfg.paypal?.enabled) {
+    setPayNotice(en ? 'Opening PayPal…' : '正在跳转 PayPal…');
+    try {
+      const r = await fetch('/api/checkout/create-order', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(authAccessToken ? { authorization: `Bearer ${authAccessToken}` } : {}),
+        },
+        body: JSON.stringify({ sku: 'global-pro', userId: currentUser?.id || '' }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.approveUrl && isSafePaypalUrl(data.approveUrl)) {
+        // Remember which order + pollToken to capture once the buyer returns.
+        try {
+          sessionStorage.setItem('ab-pending-order', data.orderId);
+          if (data.pollToken) sessionStorage.setItem('ab-pending-pt', data.pollToken);
+        } catch {}
+        location.href = data.approveUrl;
+        return;
+      }
+      setPayNotice(data.error || (en ? 'Could not start PayPal checkout.' : 'PayPal 下单失败，请稍后重试。'));
+    } catch {
+      setPayNotice(en ? 'Network error starting PayPal checkout.' : '网络异常，PayPal 下单失败。');
+    }
+    return;
+  }
+
+  const rawUrl = channel === 'global' ? cfg.checkout?.globalUrl : cfg.checkout?.cnUrl;
+  if (rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol !== 'https:') throw new Error('HTTPS required');
+      if (currentUser?.email) {
+        u.searchParams.set('email', currentUser.email);
+        u.searchParams.set('checkout[email]', currentUser.email);
+      }
+      if (currentUser?.id) {
+        u.searchParams.set('uid', currentUser.id);
+        u.searchParams.set('checkout[custom][user_id]', currentUser.id);
+      }
+      window.open(u.toString(), '_blank', 'noopener');
+      setPayNotice(
+        en
+          ? 'Checkout opened in a new tab. After payment, your account upgrades automatically — or paste your license key below.'
+          : '已在新标签页打开收银台。付款完成后账号会自动升级为 PRO，若收到激活码也可在下方直接绑定激活。',
+      );
+      return;
+    } catch {}
+  }
+  const contact = cfg.checkout?.contact;
+  setPayNotice(
+    en
+      ? `Online ${channel === 'global' ? 'Global Card / PayPal ($14.9)' : 'WeChat Pay (¥99)'} checkout is being connected.${contact ? ` Contact: ${contact}.` : ''} Already have a license key? Redeem it below.`
+      : `${channel === 'global' ? '海外卡 / PayPal ($14.9)' : '微信扫码支付 (¥99)'} 正在等待填入商户参数${contact ? `，购买请联系：${contact}` : '（在 Vercel 填入 sohobot-v3 同款 WECHAT_PAY_* 变量即可点亮）'}。已有激活码可直接在下方绑定激活。`,
+  );
+}
+
+$('#proBuyCn')?.addEventListener('click', () => launchCheckout('cn'));
+$('#proBuyGlobal')?.addEventListener('click', () => launchCheckout('global'));
+
+$('#proUnlockBtn')?.addEventListener('click', async () => {
+  const v = ($('#proKeyInput')?.value || '').trim().toUpperCase();
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  if (!/^(?:SCREENBENCH|APPBENCH)-PRO-[A-Z0-9]{4,}$/.test(v)) {
+    toast(en ? 'Invalid license key format (e.g. SCREENBENCH-PRO-XXXXXXXX)' : '激活码格式无效（示例：SCREENBENCH-PRO-XXXXXXXX）');
+    return;
+  }
+  if (!IS_PUBLIC_DEMO) {
+    const btn = $('#proUnlockBtn');
+    const prevTxt = btn?.textContent || '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = en ? 'Downloading…' : '下载激活中…';
+    }
+    setPayNotice(
+      en
+        ? 'Verifying license & downloading 13 commercial Pro styles to ~/.appbench/pro/ …'
+        : '正在校验授权码并下载 13 套商业 Pro 风格包到本机 ~/.appbench/pro/ …',
+    );
+    try {
+      const res = await fetch('/api/local-activate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ licenseKey: v }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setPayNotice(data.error || (en ? 'Activation failed' : '激活失败，请检查授权码是否正确'));
+        return;
+      }
+      proUnlocked = true;
+      setPayNotice('');
+      closeProModal();
+      await load();
+      renderAuthUi();
+      toast(
+        en
+          ? `ScreenBench Pro installed locally (${data.count || 13} Pro styles ready) ✓`
+          : `激活成功！${data.count || 13} 套商业 Pro 风格已安装到本机并实时载入画布 ✓`,
+      );
+    } catch {
+      setPayNotice(en ? 'Network error while downloading Pro pack' : '网络异常，下载 Pro 风格包失败');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prevTxt || (en ? 'Redeem' : '立即激活');
+      }
+    }
+    return;
+  }
+  if (!currentUser || !authAccessToken) {
+    toast(en ? 'Please sign in first to bind your Pro license' : '请先登录账号，再绑定 Pro 激活码');
+    closeProModal();
+    openAuthModal();
+    return;
+  }
+  const btn = $('#proUnlockBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/pro/redeem', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${authAccessToken}`,
+      },
+      body: JSON.stringify({ licenseKey: v }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      toast(data.error || (en ? 'Redemption failed' : '激活码无效或已被使用'));
+      return;
+    }
+    proUnlocked = true;
+    if (currentProfile) currentProfile.tier = 'pro';
+    await fetchProEntitlement();
+    renderAuthUi();
+    closeProModal();
+    toast(en ? 'AppBench Pro unlocked and bound to your account ✓' : '激活成功！AppBench Pro 权益已永久绑定到你的账号 ✓');
+  } catch {
+    toast(en ? 'Network error, please retry' : '网络异常，请稍后重试');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+let state = null;
+let view = 'gallery'; // 'gallery' | 'detail' | 'motion' | 'project' | 'system' | 'agent'
+let activeAgent = 'codex';
+let agDirEdited = false;
+let cat = '全部';
+let mcat = '全部';
+let motions = [];
+let galleryScroll = 0;
+let detailData = null; // { style, screens, isShowcase }
+let zoom = Number(localStorage.getItem('ab-zoom')) || 0.7;
+let commenting = false;
+let pending = null;
+const frames = new Map(); // key -> { el, iframe, src }
+
+/* ---------- data ---------- */
+let prevScreenCount = -1;
+async function load() {
+  state = await (await fetch('/api/state')).json();
+  const curCount = state?.screens?.length || 0;
+  // 本地工作台：当首次从 0 屏生成出新页面时，自动切到「我的项目」多屏画布实时展示
+  if (!IS_PUBLIC_DEMO && prevScreenCount === 0 && curCount > 0 && view === 'gallery') {
+    view = 'project';
+  }
+  prevScreenCount = curCount;
+  if (!IS_PUBLIC_DEMO) renderAuthUi();
+  render();
+}
+let loadTimer = 0;
+const reload = () => { clearTimeout(loadTimer); loadTimer = setTimeout(load, 80); };
+
+async function openDetail(styleId) {
+  if (view === 'gallery') galleryScroll = $('#stage').scrollTop;
+  detailData = await (await fetch(`/api/showcase/${encodeURIComponent(styleId)}`)).json();
+  view = 'detail';
+  $('#stage').scrollTo({ top: 0, left: 0 });
+  render();
+}
+
+function backToGallery() {
+  view = 'gallery';
+  render();
+  requestAnimationFrame(() => $('#stage').scrollTo({ top: galleryScroll, left: 0 }));
+}
+
+function moveGlider(box) {
+  if (!box || box.hidden) return;
+  let g = box.querySelector(':scope > .glider');
+  if (!g) { g = document.createElement('span'); g.className = 'glider'; box.prepend(g); }
+  const act = box.querySelector('.is-on');
+  if (!act) return;
+  g.style.width = `${act.offsetWidth}px`;
+  g.style.transform = `translateX(${act.offsetLeft}px)`;
+}
+
+function render() {
+  if (!state) return;
+  document.querySelectorAll('#mode button').forEach((b) =>
+    b.classList.toggle(
+      'is-on',
+      (b.dataset.m === 'gallery' && (view === 'gallery' || view === 'detail')) ||
+        (b.dataset.m === 'motion' && view === 'motion') ||
+        (b.dataset.m === 'project' && view === 'project') ||
+        (b.dataset.m === 'system' && view === 'system') ||
+        (b.dataset.m === 'agent' && view === 'agent'),
+    ),
+  );
+  requestAnimationFrame(() => moveGlider($('#mode')));
+
+  // top bar center & tools
+  const isRail = (view === 'project' && state.screens.length > 0) || view === 'detail';
+  document.body.classList.toggle('is-rail-view', isRail);
+  $('#cats').hidden = view !== 'gallery';
+  $('#detailBar').hidden = view !== 'detail';
+  $('#projBar').hidden = view !== 'project' && view !== 'system';
+  $('#zoomWrap').hidden = view === 'gallery' || view === 'system' || view === 'motion' || view === 'agent';
+  $('#commentBtn').hidden = view !== 'project';
+  $('#qrBtn').hidden = view !== 'project';
+  $('#fbBtn').hidden = view !== 'project';
+
+  // main stage sections
+  $('#gallery').hidden = view !== 'gallery';
+  $('#motionSec').hidden = view !== 'motion';
+  $('#system').hidden = view !== 'system';
+  if ($('#agentSec')) $('#agentSec').hidden = view !== 'agent';
+  if (view === 'gallery') {
+    $('#rail').hidden = true;
+    $('#empty').hidden = true;
+    renderCats();
+    renderGallery();
+  } else if (view === 'motion') {
+    $('#rail').hidden = true;
+    $('#empty').hidden = true;
+    renderMotions();
+  } else if (view === 'agent') {
+    $('#rail').hidden = true;
+    $('#empty').hidden = true;
+    renderAgentHub();
+  } else if (view === 'detail' && detailData) {
+    const en = typeof abLang !== 'undefined' && abLang === 'en';
+    const ds = detailData.style;
+    $('#detailName').textContent = en ? (ds.en || ds.name) : ds.name;
+    $('#detailEn').textContent = en
+      ? (STYLE_SCENE_EN[ds.id] || ds.category || '')
+      : (ds.en || '');
+    $('#applyBtn').textContent = state.style === ds.id
+      ? (en ? '✓ Applied to Project' : '已应用到项目')
+      : (en ? 'Apply to My Project' : '应用到我的项目');
+    renderRail(detailData.screens, {
+      isProject: false,
+      styleId: ds.id,
+      isShowcase: detailData.isShowcase,
+    });
+  } else if (view === 'project') {
+    const cur = state.styles.find((s) => s.id === state.style);
+    const en = typeof abLang !== 'undefined' && abLang === 'en';
+    $('#proj').textContent = state.project;
+    if ($('#projScreenCnt')) $('#projScreenCnt').textContent = en ? `${state.screens.length} scr` : `${state.screens.length} 屏`;
+    $('#projStyleBtn').innerHTML = `<span class="sw">${(cur?.swatch || []).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>${esc(en ? cur?.en || cur?.name || state.style : cur?.name || state.style)} · ${en ? 'Style' : '换风格'}`;
+    renderProjectPop();
+    renderRail(state.screens, { isProject: true, styleId: state.style, isShowcase: false });
+  } else if (view === 'system') {
+    $('#rail').hidden = true;
+    $('#empty').hidden = true;
+    const cur = state.styles.find((s) => s.id === state.style);
+    const en = typeof abLang !== 'undefined' && abLang === 'en';
+    $('#proj').textContent = state.project;
+    if ($('#projScreenCnt')) $('#projScreenCnt').textContent = en ? `${state.screens.length} scr` : `${state.screens.length} 屏`;
+    $('#projStyleBtn').innerHTML = `<span class="sw">${(cur?.swatch || []).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>${esc(en ? cur?.en || cur?.name || state.style : cur?.name || state.style)} · ${en ? 'Style' : '换风格'}`;
+    renderProjectPop();
+    renderSystem();
+  }
+
+  renderFeedback();
+  $('#mcpCfg').textContent = `screenbench setup --dir ${state.dir || './design'}`;
+  $('#lan').textContent = `${state.lan}/m`;
+}
+
+/* ---------- gallery ---------- */
+function renderCats() {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const list = ['全部', ...new Set(state.styles.map((s) => s.category).filter(Boolean))];
+  const box = $('#cats');
+  const sig = list.join(',') + ':' + state.styles.length + ':' + (en ? 'en' : 'zh');
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.innerHTML =
+      `<span class="glider"></span>` +
+      list
+        .map((c) => {
+          const n = c === '全部' ? state.styles.length : state.styles.filter((s) => s.category === c).length;
+          const lbl = en ? (CAT_EN[c] || c) : c;
+          return `<button class="cat" data-c="${esc(c)}">${esc(lbl)} <span style="opacity:.55;font-size:11px;margin-left:2px">${n}</span></button>`;
+        })
+        .join('');
+  }
+  box.querySelectorAll('.cat').forEach((b) => b.classList.toggle('is-on', b.dataset.c === cat));
+  requestAnimationFrame(() => moveGlider(box));
+}
+$('#cats').addEventListener('click', (e) => {
+  const b = e.target.closest('.cat');
+  if (!b) return;
+  cat = b.dataset.c;
+  renderCats();
+  renderGallery();
+});
+
+const lazyFrameObserver =
+  typeof IntersectionObserver !== 'undefined'
+    ? new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const ifr = entry.target;
+            if (ifr.dataset.src && !ifr.getAttribute('src')) {
+              ifr.src = ifr.dataset.src;
+              delete ifr.dataset.src;
+            }
+            lazyFrameObserver.unobserve(ifr);
+          }
+        },
+        { rootMargin: '360px 0px' },
+      )
+    : null;
+
+function renderGallery() {
+  const grid = $('#grid');
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const allSig = state.styles.map((s) => `${s.id}:${s.tier}:${s.previewImg || ''}`).join(',') + `:${en ? 'en' : 'zh'}:${proUnlocked ? 1 : 0}`;
+  if (grid.dataset.allSig !== allSig) {
+    grid.dataset.allSig = allSig;
+    const fallbackCover = state.screens[0]?.name;
+    grid.innerHTML = state.styles
+      .map((s, idx) => {
+        const src = s.hasShowcase
+          ? `/showcase/${encodeURIComponent(s.id)}/${encodeURIComponent(s.cover)}`
+          : fallbackCover
+            ? `/screen/${encodeURIComponent(fallbackCover)}?style=${encodeURIComponent(s.id)}`
+            : '';
+        const pages = s.hasShowcase ? s.showcaseCount : state.screens.length;
+        const eager = idx < 8;
+        const iframeAttr = eager ? `src="${src}"` : `data-src="${src}"`;
+        const pagesLabel = en ? `${pages}p` : `${pages} 页`;
+        const copyLabel = s.tier === 'pro' && !proUnlocked
+          ? '🔒 Pro'
+          : (en ? 'Copy' : '复制');
+        const copyTitle = en ? 'Copy design tokens & code' : '复制设计规范与参考源码';
+        const titlePrimary = en ? (s.en || s.name) : s.name;
+        const titleSub = en ? '' : (s.en || '');
+        const sceneTxt = en ? (STYLE_SCENE_EN[s.id] || s.en || '') : (s.scene || s.summary);
+        return `<article class="gcard" data-id="${esc(s.id)}" data-cat="${esc(s.category || '风格')}" style="--i:${idx}">
+          <div class="gcard-stage">
+            ${s.tier === 'pro' ? '<span class="gcard-badge">PRO</span>' : ''}
+            <span class="gcard-pages">${esc(pagesLabel)}</span>
+            <button class="gcard-copy" type="button" data-copy-style="${esc(s.id)}" title="${esc(copyTitle)}">${esc(copyLabel)}</button>
+            <div class="mini-dev"><div class="mini-bezel">${s.previewImg ? `<img class="preview-shot" src="${esc(s.previewImg)}" width="390" height="844" loading="lazy" decoding="async" alt="${esc(titlePrimary)}">` : src ? `<iframe sandbox="allow-scripts" ${iframeAttr} loading="lazy" tabindex="-1" title="${esc(titlePrimary)}"></iframe>` : ''}</div></div>
+          </div>
+          <div class="gcard-meta">
+            <div>
+              <div class="gcard-title"><b>${esc(titlePrimary)}</b>${titleSub ? `<span>${esc(titleSub)}</span>` : ''}</div>
+              <div class="gcard-scene">${esc(sceneTxt)}</div>
+            </div>
+            <span class="sw">${(s.swatch || []).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>
+          </div>
+        </article>`;
+      })
+      .join('');
+    if (lazyFrameObserver) {
+      grid.querySelectorAll('iframe[data-src]').forEach((ifr) => lazyFrameObserver.observe(ifr));
+    } else {
+      grid.querySelectorAll('iframe[data-src]').forEach((ifr) => { ifr.src = ifr.dataset.src; });
+    }
+  }
+
+  let visible = 0;
+  grid.querySelectorAll('.gcard').forEach((card) => {
+    const show = cat === '全部' || card.dataset.cat === cat;
+    card.hidden = !show;
+    if (show) {
+      visible++;
+      const ifr = card.querySelector('iframe[data-src]');
+      if (ifr && visible <= 8) {
+        ifr.src = ifr.dataset.src;
+        delete ifr.dataset.src;
+        if (lazyFrameObserver) lazyFrameObserver.unobserve(ifr);
+      }
+    }
+  });
+  $('#galleryCount').textContent = en ? `${visible} Systems` : `${visible} 套`;
+}
+let tiltRaf = 0, tiltEvt = null;
+$('#grid').addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  tiltEvt = e;
+  if (tiltRaf) return;
+  tiltRaf = requestAnimationFrame(() => {
+    tiltRaf = 0;
+    const ev = tiltEvt;
+    const st = ev?.target?.closest?.('.gcard-stage');
+    if (!st) return;
+    const r = st.getBoundingClientRect();
+    const px = (ev.clientX - r.left) / r.width;
+    const py = (ev.clientY - r.top) / r.height;
+    st.style.setProperty('--rx', `${((0.5 - py) * 5).toFixed(2)}deg`);
+    st.style.setProperty('--ry', `${((px - 0.5) * 5).toFixed(2)}deg`);
+    st.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`);
+    st.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`);
+  });
+}, { passive: true });
+$('#grid').addEventListener('pointerout', (e) => {
+  const st = e.target.closest('.gcard-stage');
+  if (!st || st.contains(e.relatedTarget)) return;
+  st.style.setProperty('--rx', '0deg');
+  st.style.setProperty('--ry', '0deg');
+});
+async function copyStylePrompt(styleId, screenName = '') {
+  const st = state?.styles?.find((x) => x.id === styleId);
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  if (st?.tier === 'pro' && !proUnlocked) {
+    openProModal(st.name);
+    return;
+  }
+  let data = null;
+  if (window.__APPBENCH_STATIC__ && st?.tier === 'pro') {
+    if (!authAccessToken) {
+      toast(en ? 'Please sign in with your Pro account first' : '请先登录你的 Pro 账号');
+      openAuthModal();
+      return;
+    }
+    const q = new URLSearchParams({ kind: 'style', id: styleId });
+    if (screenName) q.set('screen', screenName);
+    const res = await fetch(`/api/pro/asset?${q.toString()}`, {
+      headers: { authorization: `Bearer ${authAccessToken}` },
+    });
+    data = await res.json().catch(() => null);
+    if (!res.ok || !data?.prompt) {
+      if (res.status === 403) openProModal(st.name);
+      else toast(data?.error || (en ? 'Failed to load Pro style prompt' : '加载 Pro 源码失败，请重新登录重试'));
+      return;
+    }
+  } else {
+    const url = window.__APPBENCH_STATIC__
+      ? `./prompts/${encodeURIComponent(styleId)}${screenName ? `__${encodeURIComponent(screenName)}` : ''}.json`
+      : `/api/style-prompt/${encodeURIComponent(styleId)}${screenName ? `?screen=${encodeURIComponent(screenName)}` : ''}`;
+    data = await (await fetch(url)).json().catch(() => null);
+  }
+  if (!data?.prompt) return toast(en ? 'Copy failed' : '复制失败');
+  await navigator.clipboard.writeText(data.prompt);
+  toast(
+    screenName
+      ? (en ? `Copied "${data.style} · ${data.screen}" prompt for AI` : `已复制「${data.style} · ${data.screen}」完整复刻代码，直接粘贴给 AI`)
+      : (en ? `Copied "${data.style}" full design system & code for AI` : `已复制「${data.style}」风格规范与首页复刻代码，直接粘贴给 AI`),
+  );
+}
+
+$('#grid').addEventListener('click', (e) => {
+  const copyBtn = e.target.closest('button[data-copy-style]');
+  if (copyBtn) {
+    e.stopPropagation();
+    copyStylePrompt(copyBtn.dataset.copyStyle);
+    return;
+  }
+  const card = e.target.closest('.gcard');
+  if (card) openDetail(card.dataset.id);
+});
+
+/* ---------- navigation ---------- */
+$('#mode').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-m]');
+  if (!b) return;
+  if (view === 'gallery') galleryScroll = $('#stage').scrollTop;
+  view = b.dataset.m;
+  if (view !== 'project' && commenting) setCommenting(false);
+  render();
+  if (view === 'gallery') requestAnimationFrame(() => $('#stage').scrollTo({ top: galleryScroll, left: 0 }));
+  else $('#stage').scrollTo({ top: 0, left: 0 });
+});
+$('#backBtn').addEventListener('click', backToGallery);
+$('#projStyleBtn').addEventListener('click', backToGallery);
+$('#copyStyleBtn').addEventListener('click', () => {
+  if (!detailData) return;
+  copyStylePrompt(detailData.style.id);
+});
+function openMcpGuideModal({ titleZh, titleEn, promptZh, promptEn } = {}) {
+  const m = $('#mcpModal');
+  if (!m) return;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  if ($('#mcpModalTitle')) {
+    $('#mcpModalTitle').textContent = en
+      ? (titleEn || 'Apply to Your Local Project via MCP')
+      : (titleZh || '将风格应用到你的本地项目');
+  }
+  if ($('#mcpModalPrompt')) {
+    $('#mcpModalPrompt').textContent = en
+      ? (promptEn || 'Call set_style to switch the AppBench style, then call get_design_context and build my screens.')
+      : (promptZh || '请调用 set_style 切换当前风格，再调用 get_design_context 读取设计规范并为我的项目生成页面。');
+  }
+  m.hidden = false;
+}
+function closeMcpGuideModal() {
+  const m = $('#mcpModal');
+  if (m) m.hidden = true;
+}
+$('#mcpClose')?.addEventListener('click', closeMcpGuideModal);
+$('#mcpModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeMcpGuideModal(); });
+$('#mcpCopyCfgBtn')?.addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('#mcpModalCfg')?.textContent || '');
+  toast(abLang === 'en' ? 'Copied MCP JSON config' : '已复制本地 MCP 配置');
+});
+$('#mcpCopyPromptBtn')?.addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('#mcpModalPrompt')?.textContent || '');
+  toast(abLang === 'en' ? 'Copied Agent instruction' : '已复制给 Agent 的生成指令');
+});
+$('#mcpOpenHubBtn')?.addEventListener('click', () => {
+  closeMcpGuideModal();
+  view = 'agent';
+  render();
+  $('#stage').scrollTo({ top: 0, left: 0 });
+});
+
+/* ---------- Agent Setup Hub (#agentSec) ---------- */
+function getAgentSnippets(dirVal, en) {
+  const safeDir = (dirVal || './design').trim() || './design';
+  const stdJson = JSON.stringify(
+    {
+      mcpServers: {
+        screenbench: {
+          command: 'screenbench',
+          args: ['mcp', '--dir', safeDir],
+        },
+      },
+    },
+    null,
+    2,
+  );
+  const codexToml = `[mcp_servers.screenbench]\ncommand = "screenbench"\nargs = ["mcp", "--dir", ${JSON.stringify(safeDir)}]`;
+
+  if (activeAgent === 'codex') {
+    return [
+      {
+        title: en ? 'Option A · 1-Line Auto Setup (Recommended)' : '方式 A · 一行命令自动接入（也可直接发给 Codex 执行）',
+        path: 'Terminal / Agent',
+        code: `npm i -g screenbench && screenbench setup codex --dir ${safeDir}`,
+        note: en
+          ? 'Installs ScreenBench globally and automatically registers MCP into <code>~/.codex/config.toml</code>.'
+          : '自动安装并写入 <code>~/.codex/config.toml</code>，重启 Codex 对话即可生效。',
+      },
+      {
+        title: en ? 'Option B · Manual Config Reference' : '方式 B · 手动配置文件参考',
+        path: '~/.codex/config.toml',
+        code: codexToml,
+        note: en
+          ? 'Manual fallback if you prefer editing <code>~/.codex/config.toml</code> directly.'
+          : '若需手动查看或编辑 <code>~/.codex/config.toml</code> 可参考此格式。',
+      },
+    ];
+  }
+  if (activeAgent === 'claude') {
+    return [
+      {
+        title: en ? 'Option A · 1-Line Auto Setup (Recommended)' : '方式 A · 一行命令自动接入（也可直接发给 Claude 执行）',
+        path: 'Terminal / Agent',
+        code: `npm i -g screenbench && screenbench setup claude --dir ${safeDir}`,
+        note: en
+          ? 'Installs ScreenBench globally and registers MCP via <code>claude mcp add</code>.'
+          : '自动安装并挂载 Claude Code MCP 服务，启动对话自动拉起本地多屏工作台。',
+      },
+      {
+        title: en ? 'Option B · Project .mcp.json Reference' : '方式 B · 团队项目 .mcp.json 参考',
+        path: '.mcp.json',
+        code: stdJson,
+        note: en
+          ? 'Commit <code>.mcp.json</code> to share ScreenBench across your team.'
+          : '写入项目根目录 <code>.mcp.json</code> 可直接随 Git 共享给团队成员。',
+      },
+    ];
+  }
+  if (activeAgent === 'cursor') {
+    return [
+      {
+        title: en ? 'Option A · 1-Line Auto Setup (Recommended)' : '方式 A · 一行命令自动接入（可直接发给 Cursor 智能体执行）',
+        path: 'Terminal / Cursor Agent',
+        code: `npm i -g screenbench && screenbench setup cursor --dir ${safeDir}`,
+        note: en
+          ? 'Automatically merges ScreenBench into <code>.cursor/mcp.json</code> without overwriting your other MCP servers.'
+          : '自动合并写入 <code>.cursor/mcp.json</code>（保留原有其他 MCP 不覆盖），在 Cursor Settings → MCP 看到绿灯即成功。',
+      },
+      {
+        title: en ? 'Option B · Manual JSON Reference' : '方式 B · 手动 .cursor/mcp.json 参考',
+        path: '.cursor/mcp.json',
+        code: stdJson,
+        note: en
+          ? 'Manual fallback for <code>.cursor/mcp.json</code> or <code>~/.cursor/mcp.json</code>.'
+          : '如需手动编辑 <code>.cursor/mcp.json</code> 可复制此配置。',
+      },
+    ];
+  }
+  if (activeAgent === 'windsurf') {
+    return [
+      {
+        title: en ? 'Option A · 1-Line Auto Setup (Recommended)' : '方式 A · 一行命令自动接入（可直接发给智能体执行）',
+        path: 'Terminal / Agent',
+        code: `npm i -g screenbench && screenbench setup windsurf --dir ${safeDir}`,
+        note: en
+          ? 'Automatically merges ScreenBench into <code>~/.codeium/windsurf/mcp_config.json</code>.'
+          : '自动合并写入 Windsurf 的 <code>mcp_config.json</code>（保留原有其他 MCP 不覆盖）。',
+      },
+      {
+        title: en ? 'Option B · Manual JSON Reference' : '方式 B · 手动 JSON 参考',
+        path: 'mcp_config.json',
+        code: stdJson,
+        note: en
+          ? 'Manual fallback for Windsurf or Trae MCP Settings → Add via JSON.'
+          : '在 Trae 或其他支持标准 MCP 的编辑器中也可手动添加此 JSON。',
+      },
+    ];
+  }
+  return [
+    {
+      title: en ? 'Option A · 1-Line Auto Setup (Recommended)' : '方式 A · 一行命令自动接入（可直接发给反重力智能体执行）',
+      path: 'Terminal / Antigravity',
+      code: `npm i -g screenbench && screenbench setup antigravity --dir ${safeDir}`,
+      note: en
+        ? 'Automatically merges ScreenBench into <code>~/.gemini/config/mcp_config.json</code> without overwriting other tools.'
+        : '自动合并写入 <code>~/.gemini/config/mcp_config.json</code>（保留原有其他 MCP 不覆盖），刷新会话即可生效。',
+    },
+    {
+      title: en ? 'Option B · Manual JSON Reference' : '方式 B · 手动 mcp_config.json 参考',
+      path: '~/.gemini/config/mcp_config.json',
+      code: stdJson,
+      note: en
+        ? 'Manual fallback for Antigravity Customizations → MCP Servers.'
+        : '如需手动编辑 Antigravity 配置文件可参考此 JSON。',
+    },
+  ];
+}
+
+function maskLicenseKey(k) {
+  if (!k || k.length < 6) return '••••••••';
+  return `••••••••••${k.slice(-2)}`;
+}
+
+function renderAgentHub() {
+  if (!$('#agentSec') || !state) return;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const dirEl = $('#agDirInput');
+  if (dirEl && !agDirEdited && !IS_PUBLIC_DEMO && state.dir) {
+    dirEl.value = state.dir;
+  }
+  const dirVal = (dirEl?.value || './design').trim() || './design';
+
+  if ($('#agCmdServe')) $('#agCmdServe').textContent = `npm i -g screenbench && screenbench serve --dir ${dirVal}`;
+  const isPro = !!(currentProfile?.tier === 'pro' || state?.localPro?.installed || (IS_PUBLIC_DEMO && proUnlocked));
+  const lk = proEntitlement?.licenseKey || state?.localPro?.maskedKey || state?.localPro?.licenseKey || '';
+  const hasRealKey = isPro && !!lk;
+  const actPre = $('#agCmdActivate');
+  const actBtn = $('#agActCopyBtn');
+  const devQuota = $('#agDevQuota');
+  if (actPre) {
+    actPre.classList.toggle('is-locked', !hasRealKey);
+    actPre.style.userSelect = 'none';
+    actPre.textContent = hasRealKey
+      ? `screenbench activate ${maskLicenseKey(lk)}`
+      : en
+        ? 'screenbench activate  [🔒 Unlock Pro to get your personal license key]'
+        : 'screenbench activate  [🔒 解锁 Pro 后自动生成本人专属授权码]';
+  }
+  if (actBtn) {
+    actBtn.textContent = hasRealKey
+      ? (!IS_PUBLIC_DEMO
+          ? (en ? '✓ Pro Active · Copy Key' : '✓ 本机已激活 · 复制命令')
+          : (en ? 'Copy My Unlock Command' : '一键复制专属激活命令'))
+      : (en ? '🔒 Unlock Pro to Get Key' : '🔒 解锁 Pro 获取激活命令');
+  }
+  if (devQuota) {
+    if (hasRealKey) {
+      const used = proEntitlement?.devicesUsed ?? 0;
+      const max = proEntitlement?.maxDevices ?? 2;
+      devQuota.textContent = en ? `Bound Devices: ${used}/${max} (Personal)` : `已绑定设备：${used}/${max} 台（限本人使用）`;
+    } else {
+      devQuota.textContent = en ? 'Max 2 Devices' : '限 2 台设备';
+    }
+  }
+
+  // Style selector for Golden Prompt #2
+  const sel = $('#agStyleSelect');
+  if (sel && state.styles?.length) {
+    const prevVal = sel.value || detailData?.style?.id || state.style || state.styles[0].id;
+    sel.innerHTML = state.styles
+      .map(
+        (s) =>
+          `<option value="${esc(s.id)}">${esc(s.id)} · ${esc(en ? s.en || s.name : s.name)}${s.tier === 'pro' ? ' (PRO)' : ''}</option>`,
+      )
+      .join('');
+    if (state.styles.some((s) => s.id === prevVal)) sel.value = prevVal;
+  }
+  const pickedId = sel?.value || state.style || 'calm';
+  const pickedStyle = state.styles?.find((s) => s.id === pickedId) || state.styles?.[0];
+  const pickedLabel = pickedStyle ? (en ? pickedStyle.en || pickedStyle.name : `${pickedStyle.name} (${pickedStyle.id})`) : pickedId;
+  const stylePromptBtn = $('#agentSec button[data-ag-prompt="style"]');
+  if (stylePromptBtn) {
+    const lockedProStyle = pickedStyle?.tier === 'pro' && !isPro;
+    stylePromptBtn.textContent = lockedProStyle
+      ? (en ? '🔒 Pro Style' : '🔒 解锁 Pro 复刻')
+      : (en ? 'Copy Prompt' : '复制指令');
+  }
+
+  // Render active agent cards
+  document.querySelectorAll('#agTabs button').forEach((b) => b.classList.toggle('is-on', b.dataset.agent === activeAgent));
+  const cards = getAgentSnippets(dirVal, en);
+  const body = $('#agAgentBody');
+  if (body) {
+    body.classList.toggle('is-single', cards.length === 1);
+    body.innerHTML = cards
+      .map(
+        (c, idx) => `<div class="ag-step-card">
+          <div class="ag-step-top">
+            <div><b>${esc(c.title)}</b> <span class="ag-path">${esc(c.path)}</span></div>
+            <button class="ag-copy-btn" type="button" data-ag-snippet="${idx}">${en ? 'Copy' : '一键复制'}</button>
+          </div>
+          <pre class="ag-pre">${esc(c.code)}</pre>
+          <div class="ag-step-note">${c.note}</div>
+        </div>`,
+      )
+      .join('');
+    body._snippets = cards.map((c) => c.code);
+  }
+
+  // Render 3 Golden Prompts
+  if ($('#agPromptFlow')) {
+    $('#agPromptFlow').textContent = en
+      ? `Use ScreenBench to design a 4-screen mobile prototype for "[Your App Idea, e.g. Habit Tracker / Specialty Coffee / Personal Finance]" (01-home overview, 02-detail view, 03-action state, 04-stats insights). Call get_design_context first, pick the best-fitting style, match the layout density of the official reference showcase screens, and call open_workbench when finished.`
+      : `用 ScreenBench 设计一套「[填写你的产品定位，如：戒色自律 / 精品咖啡 / 个人记账] App」移动端核心流程原型（4 屏闭环：01 首页总览、02 核心详情、03 关键交互态、04 周期复盘统计）。先调用 get_design_context 挑选最契合气质的风格并严格看齐官方标杆参考源码的排版密度，全部写完后调用 open_workbench 打开多屏工作台。`;
+  }
+  if ($('#agPromptStyle')) {
+    $('#agPromptStyle').textContent = en
+      ? `Call ScreenBench set_style to switch to "${pickedId}" (${pickedLabel}), then call get_design_context to read its full tokens.css and official showcase HTML references. Build 4 cohesive mobile screens for my app and open the multi-screen workbench.`
+      : `请调用 ScreenBench 的 set_style 将风格切换为 "${pickedId}"（${pickedLabel}），再调用 get_design_context 读取完整 tokens.css 与官方标杆参考屏源码，严格按同等视觉密度为我的产品生成 4 张核心移动端页面，完成后调用 open_workbench 打开多屏工作台。`;
+  }
+  if ($('#agPromptFeedback')) {
+    $('#agPromptFeedback').textContent = en
+      ? `Call ScreenBench get_feedback to read all element annotations I left in the local workbench (via C key), update each corresponding screen, and mark them done with resolve_feedback.`
+      : `请调用 ScreenBench 的 get_feedback 读取我在本地多屏工作台（按 C 键点选元素）留下的全部修改批注，逐一精修对应屏幕后调用 resolve_feedback 标记完成。`;
+  }
+}
+
+$('#agDirInput')?.addEventListener('input', () => {
+  agDirEdited = true;
+  renderAgentHub();
+});
+$('#agStyleSelect')?.addEventListener('change', () => renderAgentHub());
+$('#agGetProBtn')?.addEventListener('click', () => openProModal());
+$('#agTabs')?.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-agent]');
+  if (!b) return;
+  activeAgent = b.dataset.agent;
+  renderAgentHub();
+});
+$('#agentSec')?.addEventListener('click', async (e) => {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const isPro = !!(currentProfile?.tier === 'pro' || state?.localPro?.installed || (IS_PUBLIC_DEMO && proUnlocked));
+  const lk = proEntitlement?.licenseKey || state?.localPro?.maskedKey || state?.localPro?.licenseKey || '';
+  if (e.target.closest('#agCmdActivate.is-locked')) {
+    openProModal();
+    return;
+  }
+  const qBtn = e.target.closest('button[data-ag-copy]');
+  if (qBtn) {
+    if (qBtn.dataset.agCopy === 'activate') {
+      if (!isPro || !lk) {
+        openProModal();
+        return;
+      }
+      let copyKey = proEntitlement?.licenseKey || state?.localPro?.licenseKey || '';
+      if (!copyKey && !IS_PUBLIC_DEMO) {
+        try {
+          const r = await fetch('/api/local-key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+          const d = await r.json().catch(() => null);
+          if (r.ok && d?.licenseKey) copyKey = d.licenseKey;
+        } catch {}
+      }
+      if (!copyKey) {
+        openProModal();
+        return;
+      }
+      await navigator.clipboard.writeText(`screenbench activate ${copyKey}`);
+      toast(en ? 'Personal unlock command copied ✓' : '你的专属激活命令已复制，去终端执行即可 ✓');
+      return;
+    }
+    await navigator.clipboard.writeText($('#agCmdServe')?.textContent || '');
+    toast(en ? 'Command copied to clipboard ✓' : '命令已复制，粘贴到终端执行即可 ✓');
+    return;
+  }
+  const sBtn = e.target.closest('button[data-ag-snippet]');
+  if (sBtn) {
+    const code = $('#agAgentBody')?._snippets?.[Number(sBtn.dataset.agSnippet)] || '';
+    await navigator.clipboard.writeText(code);
+    toast(en ? `Copied ${activeAgent.toUpperCase()} MCP config ✓` : `已复制 ${activeAgent.toUpperCase()} 专属配置 ✓`);
+    return;
+  }
+  const pBtn = e.target.closest('button[data-ag-prompt]');
+  if (pBtn) {
+    const k = pBtn.dataset.agPrompt;
+    if (k === 'style') {
+      const pickedId = $('#agStyleSelect')?.value || state?.style || 'calm';
+      const pickedStyle = state?.styles?.find((s) => s.id === pickedId);
+      if (pickedStyle?.tier === 'pro' && !isPro) {
+        openProModal(pickedStyle.name);
+        return;
+      }
+    }
+    const pre = k === 'flow' ? $('#agPromptFlow') : k === 'style' ? $('#agPromptStyle') : $('#agPromptFeedback');
+    await navigator.clipboard.writeText(pre?.textContent || '');
+    toast(en ? 'Golden prompt copied — paste to your Agent ✓' : '黄金指令已复制，直接粘贴给你的 Agent ✓');
+  }
+});
+
+$('#applyBtn').addEventListener('click', async () => {
+  if (!detailData) return;
+  const st = detailData.style;
+  if (window.__APPBENCH_STATIC__) {
+    if (st.tier === 'pro' && !proUnlocked) {
+      openProModal(st.name);
+      return;
+    }
+    openMcpGuideModal({
+      titleZh: `将「${st.name}」应用到你的本地项目`,
+      titleEn: `Apply "${st.en || st.name}" to Your Local Project`,
+      promptZh: `请调用 set_style 将 AppBench 风格切换为 "${st.id}"（${st.name}），再调用 get_design_context 读取完整规范，开始为我的项目生成页面。`,
+      promptEn: `Call set_style to set AppBench style to "${st.id}" (${st.en || st.name}), then call get_design_context and generate screens for my project.`,
+    });
+    return;
+  }
+  await fetch('/api/style', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ style: st.id }) });
+  toast(`已将「${st.name}」应用到你的项目`);
+  await load();
+});
+
+/* ---------- motion library (UI Moments 4×6 Shadow DOM gallery) ---------- */
+function mountMotionShadow(host, m, theme = 'dark') {
+  const sr = host.shadowRoot || host.attachShadow({ mode: 'open' });
+  const dark = theme !== 'light';
+  sr.innerHTML = `<style>
+:host{
+  --ease:cubic-bezier(.16,1,.3,1);
+  --spring:cubic-bezier(.34,1.56,.64,1);
+  --bg:${dark ? '#0d0d0f' : '#f5f5f3'};
+  --fg:${dark ? '#f4f4f5' : '#111113'};
+  --surface:${dark ? '#1b1b1f' : '#e6e6e2'};
+  --muted:${dark ? '#71717a' : '#71717a'};
+  --border:${dark ? 'rgba(255,255,255,.10)' : 'rgba(17,17,19,.10)'};
+  display:grid;place-items:center;width:100%;height:100%;
+  background:var(--bg);color:var(--fg);
+  font-family:'Inter','Alibaba PuHuiTi 3.0',-apple-system,'PingFang SC',sans-serif;
+  -webkit-font-smoothing:antialiased;overflow:hidden;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+${m.css}
+</style>${m.html}`;
+  if (m.js && !host._booted) {
+    host._booted = true;
+    try {
+      const fn = new Function('root', m.js);
+      fn(sr);
+    } catch (err) {
+      console.error('Motion init failed:', m.id, err);
+    }
+  }
+}
+
+async function renderMotions() {
+  if (!motions.length) motions = await (await fetch('/api/motions')).json();
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const cats = ['全部', ...new Set(motions.map((m) => m.category))];
+  $('#mcats').innerHTML = cats
+    .map((c) => {
+      const count = c === '全部' ? motions.length : motions.filter((x) => x.category === c).length;
+      const lbl = en ? (MCAT_EN[c] || c) : c;
+      return `<button class="mcat${c === mcat ? ' is-on' : ''}" data-mc="${esc(c)}">${esc(lbl)} <span class="mcat-n">${count}</span></button>`;
+    })
+    .join('');
+  const list = mcat === '全部' ? motions : motions.filter((m) => m.category === mcat);
+  const sig = list.map((m) => m.id).join(',') + ':' + (en ? 'en' : 'zh');
+  const grid = $('#mgrid');
+  if (grid.dataset.sig === sig) return;
+  grid.dataset.sig = sig;
+  grid.innerHTML = list
+    .map(
+      (m) => `<article class="mcard" data-mid="${esc(m.id)}">
+        <div class="mcard-stage">
+          <span class="mcard-num">${esc(m.num || '')}${m.orig ? `<em class="mcard-orig">${en ? 'ORIGINAL' : '原创'}</em>` : ''}${m.tier === 'pro' ? '<em class="tier-pro-dark">PRO</em>' : ''}</span>
+          <button class="mcard-th" data-act="theme" title="${en ? 'Toggle light / dark stage' : '切换卡片浅/暗色'}">☀</button>
+          <div class="mcard-host"></div>
+        </div>
+        <div class="mcard-meta">
+          <b>${esc(m.en)}</b>
+          <span>${esc(en ? (MCAT_EN[m.category] || 'Physics UI') : m.name)}</span>
+        </div>
+        <div class="mcard-acts">
+          <button data-act="apply" class="is-apply">${en ? '+ Apply' : '+ 应用'}</button>
+          <button data-act="claude">Claude</button>
+          <button data-act="codex">Codex</button>
+          <button data-act="code">&lt;/&gt;</button>
+        </div>
+      </article>`,
+    )
+    .join('');
+  grid.querySelectorAll('.mcard').forEach((card) => {
+    const m = list.find((x) => x.id === card.dataset.mid);
+    if (m) mountMotionShadow(card.querySelector('.mcard-host'), m, 'dark');
+  });
+}
+$('#mcats').addEventListener('click', (e) => {
+  const b = e.target.closest('.mcat');
+  if (!b) return;
+  mcat = b.dataset.mc;
+  renderMotions();
+});
+$('#mgrid').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const card = btn.closest('.mcard');
+  const m = motions.find((x) => x.id === card?.dataset.mid);
+  if (!m) return;
+  const act = btn.dataset.act;
+  if (act === 'theme') {
+    const light = card.classList.toggle('is-light');
+    btn.textContent = light ? '☾' : '☀';
+    const host = card.querySelector('.mcard-host');
+    const sr = host.shadowRoot;
+    if (sr) {
+      const style = sr.querySelector('style');
+      if (style) {
+        style.textContent = style.textContent
+          .replace(/--bg:[^;]+;/, `--bg:${light ? '#f5f5f3' : '#0d0d0f'};`)
+          .replace(/--fg:[^;]+;/, `--fg:${light ? '#111113' : '#f4f4f5'};`)
+          .replace(/--surface:[^;]+;/, `--surface:${light ? '#e6e6e2' : '#1b1b1f'};`)
+          .replace(/--border:[^;]+;/, `--border:${light ? 'rgba(17,17,19,.10)' : 'rgba(255,255,255,.10)'};`);
+      }
+    }
+    return;
+  }
+  if (act === 'apply') {
+    if (window.__APPBENCH_STATIC__) {
+      if (m.tier === 'pro' && !proUnlocked) return openProModal(m.name);
+      openMcpGuideModal({
+        titleZh: `在本地项目中使用「${m.name}」动效`,
+        titleEn: `Use "${m.en || m.name}" in Your Local Project`,
+        promptZh: `请调用 AppBench MCP 将微动效「${m.name} (${m.id})」沉淀到当前项目组件库并融入对应页面，或者我也可以直接点卡片上的 Claude / Codex 按钮粘贴源码。`,
+        promptEn: `Integrate the "${m.en || m.name}" (${m.id}) micro-motion into my project, or paste the prompt directly from the Claude / Codex button on the card.`,
+      });
+      return;
+    }
+    const compName = `motion-${m.id}`;
+    const fullHtml = m.js ? `${m.html}\n<script>(()=>{const root=document;${m.js}})()</script>` : m.html;
+    const res = await fetch('/api/component', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: compName, title: `${m.name} (${m.en})`, desc: m.desc, html: fullHtml, css: m.css }),
+    });
+    if (res.ok) {
+      const en = typeof abLang !== 'undefined' && abLang === 'en';
+      btn.textContent = en ? 'Added ✓' : '已加入 ✓';
+      toast(
+        en
+          ? `Added "${m.en}" to components (<ab-comp name="${compName}" />) ✓`
+          : `已将「${m.name}」加入项目组件库（<ab-comp name="${compName}" />），Agent 可直接调用`,
+      );
+    }
+    return;
+  }
+  if (m.tier === 'pro' && !proUnlocked) {
+    openProModal(abLang === 'en' ? m.en : m.name);
+    return;
+  }
+  if (window.__APPBENCH_STATIC__ && m.tier === 'pro' && !m.code) {
+    const en = typeof abLang !== 'undefined' && abLang === 'en';
+    if (!authAccessToken) {
+      toast(en ? 'Please sign in with your Pro account first' : '请先登录你的 Pro 账号');
+      openAuthModal();
+      return;
+    }
+    const r = await fetch(`/api/pro/asset?kind=motion&id=${encodeURIComponent(m.id)}`, {
+      headers: { authorization: `Bearer ${authAccessToken}` },
+    });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d?.code) {
+      if (r.status === 403) openProModal(en ? m.en : m.name);
+      else toast(d?.error || (en ? 'Failed to load Pro motion' : '加载 Pro 动效源码失败'));
+      return;
+    }
+    m.code = d.code;
+    m.claude = d.claude;
+    m.codex = d.codex;
+  }
+  const payload = act === 'claude' ? m.claude : act === 'codex' ? m.codex : m.code;
+  if (!payload) return toast(abLang === 'en' ? 'Copy failed' : '复制失败');
+  await navigator.clipboard.writeText(payload);
+  toast(
+    abLang === 'en'
+      ? (act === 'code' ? `Copied "${m.en}" source code ✓` : `Copied "${m.en}" prompt for ${act === 'claude' ? 'Claude' : 'Codex'} ✓`)
+      : (act === 'code' ? `已复制「${m.name}」源码` : `已复制「${m.name}」专属 Prompt，直接粘贴给 ${act === 'claude' ? 'Claude' : 'Codex'}`),
+  );
+});
+
+/* ---------- design system & components ---------- */
+function renderSystem() {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const rEl = $('#rulesInput');
+  const tEl = $('#tokensInput');
+  if (document.activeElement !== rEl) rEl.value = state.customRules || '';
+  if (document.activeElement !== tEl) tEl.value = state.customTokens || '';
+  const comps = state.components || [];
+  $('#compCount').textContent = comps.length;
+  const grid = $('#compGrid');
+  if (!comps.length) {
+    grid.innerHTML = en
+      ? `<div class="comp-empty">No reusable components yet. Ask your Agent to "save the hero card on home screen as a component", or add <code>.html</code> files under <code>design/components/</code> for live preview.</div>`
+      : `<div class="comp-empty">还没有沉淀组件。对 Agent 说「把当前首页的商品卡片沉淀成组件」，或在 <code>design/components/</code> 下新增 <code>.html</code> 文件即可在这里实时预览。</div>`;
+    return;
+  }
+  grid.innerHTML = comps
+    .map(
+      (c, i) => `<article class="comp-card" style="--i:${i}">
+        <div class="comp-preview"><iframe sandbox="allow-scripts" src="/component/${encodeURIComponent(c.name)}?style=${encodeURIComponent(state.style)}&v=${Math.round(c.mtime)}" loading="lazy" title="${esc(c.title)}"></iframe></div>
+        <div class="comp-meta">
+          <div class="comp-top"><b>${esc(c.title)}</b><span class="t-caption">${esc(c.name)}</span></div>
+          ${c.desc ? `<div class="comp-desc">${esc(c.desc)}</div>` : ''}
+          <div class="comp-code"><code>&lt;ab-comp name="${esc(c.name)}" /&gt;</code><button data-copy='<ab-comp name="${esc(c.name)}" />'>${en ? 'Copy Tag' : '复制引用'}</button></div>
+        </div>
+      </article>`,
+    )
+    .join('');
+}
+$('#saveRulesBtn').addEventListener('click', async () => {
+  await fetch('/api/rules', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ rules: $('#rulesInput').value, tokens: $('#tokensInput').value }),
+  });
+  toast(abLang === 'en' ? 'Saved project rules & brand tokens ✓' : '已保存项目私有规范与品牌 Tokens');
+  await load();
+});
+$('#compGrid').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-copy]');
+  if (!b) return;
+  await navigator.clipboard.writeText(b.dataset.copy);
+  toast(abLang === 'en' ? 'Component tag copied ✓' : '组件引用代码已复制');
+});
+
+/* ---------- multi-screen rail ---------- */
+function makeFrame(s) {
+  const el = document.createElement('article');
+  el.className = 'phone';
+  el.dataset.name = s.name;
+  el.innerHTML = `<div class="device"><div class="bezel"><iframe sandbox="allow-scripts" title="${esc(s.title)}" loading="lazy"></iframe></div></div>
+    <div class="cap"><span class="num"></span><span class="ttl"></span><span class="pins"></span><button class="cap-copy" type="button">复制此屏给 AI</button><button class="cap-btn" type="button">整屏批注</button></div>`;
+  const iframe = el.querySelector('iframe');
+  iframe.addEventListener('load', () => {
+    const entry = [...frames.entries()].find(([, v]) => v.iframe === iframe);
+    if (entry) syncFrame(entry[0]);
+  });
+  el.querySelector('.cap-btn').addEventListener('click', () => openComposer({ screen: el.dataset.name, selector: null, target: '整屏', snippet: '' }));
+  el.querySelector('.cap-copy').addEventListener('click', () => {
+    const sid = el.dataset.styleId;
+    if (sid) copyStylePrompt(sid, el.dataset.name);
+  });
+  return { el, iframe, src: '' };
+}
+
+function renderRail(list, { isProject, styleId, isShowcase }) {
+  const rail = $('#rail');
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const projKey = isProject ? encodeURIComponent(state?.dir || 'default') : 'sc';
+  const keys = list.map((s) => `${projKey}:${styleId}:${s.name}`);
+  for (const [k, f] of frames) if (!keys.includes(k)) { f.el.remove(); frames.delete(k); }
+
+  let changed = null;
+  list.forEach((s, i) => {
+    const key = keys[i];
+    let f = frames.get(key);
+    if (!f) { f = makeFrame(s); frames.set(key, f); }
+    f.screenName = s.name;
+    if (rail.children[i] !== f.el) rail.insertBefore(f.el, rail.children[i] || null);
+    f.el.style.setProperty('--i', i);
+    f.el.dataset.styleId = styleId;
+    f.el.querySelector('.num').textContent = String(i + 1).padStart(2, '0');
+    const dispTitle = en && isShowcase ? humanizeScreenSlug(s.name) : s.title;
+    f.el.querySelector('.ttl').textContent = dispTitle;
+    const capBtn = f.el.querySelector('.cap-btn');
+    const capCopy = f.el.querySelector('.cap-copy');
+    capBtn.hidden = !isProject;
+    capBtn.textContent = en ? 'Annotate Screen' : '整屏批注';
+    capCopy.hidden = !isShowcase;
+    capCopy.textContent = en ? 'Copy Screen for AI' : '复制此屏给 AI';
+    const open = isProject ? state.feedback.filter((x) => !x.resolved && x.screen === s.name).length : 0;
+    f.el.querySelector('.pins').textContent = open ? (en ? `${open} notes` : `${open} 条批注`) : '';
+    const bezel = f.el.querySelector('.bezel');
+    if (s.previewImg) {
+      if (f.src !== s.previewImg) {
+        f.src = s.previewImg;
+        bezel.innerHTML = `<img class="preview-shot" src="${esc(s.previewImg)}" loading="lazy" alt="${esc(s.title)}">`;
+        f.iframe = null;
+      }
+    } else {
+      if (!f.iframe) {
+        bezel.innerHTML = `<iframe sandbox="allow-scripts" title="${esc(s.title)}" loading="lazy"></iframe>`;
+        f.iframe = bezel.querySelector('iframe');
+      }
+      const src = isShowcase
+        ? `/showcase/${encodeURIComponent(styleId)}/${encodeURIComponent(s.name)}?v=${Math.round(s.mtime)}`
+        : `/screen/${encodeURIComponent(s.name)}?${isProject ? 'edit&' : ''}style=${encodeURIComponent(styleId)}&p=${projKey}&v=${Math.round(s.mtime)}`;
+      if (f.src !== src) {
+        if (f.src && isProject) changed = f;
+        f.src = src;
+        f.iframe.src = src;
+      } else if (isProject) {
+        syncFrame(key, s.name);
+      }
+    }
+  });
+  $('#empty').hidden = list.length > 0;
+  $('#rail').hidden = list.length === 0;
+  if (changed) flash(changed);
+}
+
+function syncFrame(key, name) {
+  const f = frames.get(key);
+  if (!f?.iframe?.contentWindow || !state || view !== 'project') return;
+  const screenName = name || f.screenName || key.split(':').slice(2).join(':');
+  const items = state.feedback.filter((x) => !x.resolved && x.screen === screenName && x.selector).map((x) => ({ selector: x.selector, n: x.id }));
+  f.iframe.contentWindow.postMessage({ __ab: 'mode', on: commenting }, '*');
+  f.iframe.contentWindow.postMessage({ __ab: 'pins', items }, '*');
+}
+const syncAll = () => { for (const k of frames.keys()) syncFrame(k); };
+
+function flash(f) {
+  f.el.classList.add('is-new');
+  f.el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  setTimeout(() => f.el.classList.remove('is-new'), 1800);
+}
+
+/* ---------- zoom & smooth canvas pan (Figma-style grab / wheel / pinch) ---------- */
+function setZoom(next) {
+  zoom = Math.max(0.35, Math.min(1.25, +Number(next).toFixed(3)));
+  applyZoom();
+}
+function applyZoom() {
+  document.documentElement.style.setProperty('--z', zoom);
+  $('#zoomVal').textContent = `${Math.round(zoom * 100)}%`;
+  localStorage.setItem('ab-zoom', zoom);
+}
+$('#zoomIn').addEventListener('click', () => setZoom(zoom + 0.1));
+$('#zoomOut').addEventListener('click', () => setZoom(zoom - 0.1));
+$('#zoomVal')?.addEventListener('dblclick', () => setZoom(0.7));
+
+// Smooth canvas panning & wheel/pinch support across #stage and embedded phone iframes
+(() => {
+  const stageEl = $('#stage');
+  if (!stageEl) return;
+  let panning = false;
+  let spaceHeld = false;
+  let startX = 0;
+  let startY = 0;
+  let startLeft = 0;
+  let startTop = 0;
+  let velX = 0;
+  let velY = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let lastT = 0;
+  let inertiaRaf = 0;
+
+  const isRailActive = () => (view === 'project' && state?.screens?.length > 0) || view === 'detail';
+  const stopInertia = () => {
+    if (inertiaRaf) {
+      cancelAnimationFrame(inertiaRaf);
+      inertiaRaf = 0;
+    }
+  };
+  const startInertia = () => {
+    stopInertia();
+    const step = () => {
+      velX *= 0.92;
+      velY *= 0.92;
+      if (Math.abs(velX) < 0.35 && Math.abs(velY) < 0.35) {
+        inertiaRaf = 0;
+        return;
+      }
+      stageEl.scrollLeft -= velX;
+      stageEl.scrollTop -= velY;
+      inertiaRaf = requestAnimationFrame(step);
+    };
+    if (Math.abs(velX) > 0.6 || Math.abs(velY) > 0.6) {
+      inertiaRaf = requestAnimationFrame(step);
+    }
+  };
+
+  stageEl.addEventListener('pointerdown', (e) => {
+    if (!isRailActive()) return;
+    // Middle click, Space + left drag anywhere, or left drag on canvas background / caption area
+    const isMiddle = e.button === 1;
+    const isLeft = e.button === 0;
+    const onInteractive = e.target.closest('button, a, input, textarea, select');
+    const onBezel = e.target.closest('.bezel');
+    if (onInteractive && !isMiddle && !spaceHeld) return;
+    if (!isMiddle && !(isLeft && (spaceHeld || !onBezel))) return;
+
+    stopInertia();
+    panning = true;
+    startX = lastX = e.clientX;
+    startY = lastY = e.clientY;
+    lastT = performance.now();
+    velX = velY = 0;
+    startLeft = stageEl.scrollLeft;
+    startTop = stageEl.scrollTop;
+    document.body.classList.add('is-panning');
+    try { stageEl.setPointerCapture(e.pointerId); } catch {}
+    e.preventDefault();
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!panning) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - lastT);
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    velX = dx * (16 / dt);
+    velY = dy * (16 / dt);
+    lastX = e.clientX;
+    lastY = e.clientY;
+    lastT = now;
+    stageEl.scrollLeft = startLeft - (e.clientX - startX);
+    stageEl.scrollTop = startTop - (e.clientY - startY);
+  });
+
+  const endPan = () => {
+    if (!panning) return;
+    panning = false;
+    document.body.classList.remove('is-panning');
+    startInertia();
+  };
+  window.addEventListener('pointerup', endPan);
+  window.addEventListener('pointercancel', endPan);
+  window.addEventListener('blur', () => {
+    spaceHeld = false;
+    document.body.classList.remove('is-space-pan');
+    endPan();
+  });
+
+  // Trackpad pinch-to-zoom (ctrlKey/metaKey) & mouse vertical wheel -> horizontal rail pan
+  stageEl.addEventListener(
+    'wheel',
+    (e) => {
+      if (!isRailActive()) return;
+      stopInertia();
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        setZoom(zoom - e.deltaY * 0.0045);
+        return;
+      }
+      // Mouse wheel with pure vertical delta (or Shift+Wheel) scrolls horizontally when vertical doesn't need it
+      if (Math.abs(e.deltaX) < 1 && Math.abs(e.deltaY) > 0) {
+        const maxY = Math.max(0, stageEl.scrollHeight - stageEl.clientHeight);
+        const canScrollY =
+          maxY > 8 &&
+          ((e.deltaY < 0 && stageEl.scrollTop > 1) || (e.deltaY > 0 && stageEl.scrollTop < maxY - 1));
+        if (e.shiftKey || !canScrollY) {
+          stageEl.scrollLeft += e.deltaY;
+          e.preventDefault();
+        }
+      }
+    },
+    { passive: false },
+  );
+
+  // Spacebar hold for Figma-style hand tool even over iframes
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && isRailActive() && !e.target.closest('input,textarea,select,[contenteditable]')) {
+      if (!spaceHeld) {
+        spaceHeld = true;
+        document.body.classList.add('is-space-pan');
+      }
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      spaceHeld = false;
+      document.body.classList.remove('is-space-pan');
+    }
+  });
+
+  // Receive forwarded wheel / pinch / space events from inside phone iframes
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin && e.origin !== 'null') return;
+    const d = e.data || {};
+    if (!isRailActive()) return;
+    if (![...frames.values()].some((f) => f.iframe?.contentWindow === e.source)) return;
+    if (d.__ab === 'canvas-wheel') {
+      stopInertia();
+      if (d.zoom) {
+        setZoom(zoom - (Number(d.dy) || 0) * 0.0045);
+      } else {
+        stageEl.scrollLeft += Number(d.dx) || 0;
+        stageEl.scrollTop += Number(d.dy) || 0;
+      }
+    } else if (d.__ab === 'space') {
+      spaceHeld = !!d.down;
+      document.body.classList.toggle('is-space-pan', spaceHeld);
+    }
+  });
+})();
+
+/* ---------- comment mode ---------- */
+function setCommenting(on) {
+  commenting = on;
+  document.body.classList.toggle('commenting', on);
+  $('#commentBtn').setAttribute('aria-pressed', String(on));
+  $('#hint').hidden = !on;
+  syncAll();
+}
+$('#commentBtn').addEventListener('click', () => setCommenting(!commenting));
+
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin && e.origin !== 'null') return;
+  const d = e.data || {};
+  if (d.__ab !== 'pick' || view !== 'project') return;
+  const entry = [...frames.entries()].find(([, f]) => f.iframe?.contentWindow === e.source);
+  if (entry) openComposer({ screen: entry[1].screenName || entry[0].split(':').slice(2).join(':'), selector: d.selector, target: d.target, snippet: d.snippet });
+});
+
+function openComposer(p) {
+  pending = p;
+  const title = state.screens.find((s) => s.name === p.screen)?.title || p.screen;
+  $('#cTarget').innerHTML = `<b>${esc(title)}</b> · ${esc(p.target)}`;
+  $('#composer').hidden = false;
+  $('#cText').value = '';
+  $('#cText').focus();
+}
+function closeComposer() { $('#composer').hidden = true; pending = null; }
+async function sendComment() {
+  const text = $('#cText').value.trim();
+  if (!text || !pending) return;
+  await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...pending, text }) });
+  closeComposer();
+  toast(
+    abLang === 'en'
+      ? 'Saved! Tell your Agent: "Call get_feedback to resolve my ScreenBench notes"'
+      : '已记录。对 Agent 说「调用 get_feedback 处理 ScreenBench 里的批注」',
+  );
+  load();
+}
+$('#cSend').addEventListener('click', sendComment);
+$('#cCancel').addEventListener('click', closeComposer);
+$('#cText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendComment(); });
+
+/* ---------- feedback drawer ---------- */
+function renderFeedback() {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const open = state.feedback.filter((f) => !f.resolved);
+  const c = $('#fbCount');
+  c.textContent = open.length;
+  c.classList.toggle('has', open.length > 0);
+  const titleOf = (n) => state.screens.find((s) => s.name === n)?.title || n;
+  const list = [...state.feedback].sort((a, b) => a.resolved - b.resolved || b.id - a.id);
+  $('#fbList').innerHTML = list.length
+    ? list.map((f) => `<li class="fb${f.resolved ? ' is-done' : ''}">
+        <div class="fb-top"><span class="fb-id">${f.id}</span><span>${esc(titleOf(f.screen))}</span><span>· ${f.resolved ? (en ? 'Resolved' : '已完成') : (en ? 'Open' : '待处理')}</span></div>
+        <div class="fb-target">${esc(f.target)}</div>
+        <div class="fb-text">${esc(f.text)}</div>
+        ${f.note ? `<div class="fb-note">Agent: ${esc(f.note)}</div>` : ''}
+        <div class="fb-acts">${f.resolved ? '' : `<button data-act="resolve" data-id="${f.id}">${en ? 'Mark Done' : '标记完成'}</button>`}<button data-act="delete" data-id="${f.id}">${en ? 'Delete' : '删除'}</button></div>
+      </li>`).join('')
+    : (en
+        ? '<li class="fb-empty">No annotations yet. Press C (Annotate) and click any element on screen to leave feedback.</li>'
+        : '<li class="fb-empty">还没有批注。打开「批注」模式，点击页面上的元素即可留言。</li>');
+}
+$('#fbList').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const id = b.dataset.id;
+  if (b.dataset.act === 'resolve') {
+    await fetch(`/api/feedback/${id}/resolve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+  } else {
+    await fetch(`/api/feedback/${id}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+  }
+  load();
+});
+function setDrawer(open) {
+  $('#drawer').hidden = !open;
+  $('#fbBtn').setAttribute('aria-expanded', String(open));
+}
+$('#fbBtn').addEventListener('click', () => setDrawer($('#drawer').hidden));
+$('#drawerClose').addEventListener('click', () => setDrawer(false));
+
+/* ---------- multi-project workspace switcher ---------- */
+function shortenDir(d) {
+  const s = String(d || '');
+  return s.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~');
+}
+
+function renderProjectPop() {
+  const listEl = $('#projList');
+  if (!listEl || !state) return;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const projs = state.projects || [];
+  if ($('#projPopTitle')) {
+    $('#projPopTitle').textContent = en ? `Projects (${projs.length})` : `我的项目列表（${projs.length}）`;
+  }
+  if ($('#projPopNewBtn')) $('#projPopNewBtn').textContent = en ? '+ New Project' : '+ 新建项目';
+  if ($('#projNewQuickBtn')) $('#projNewQuickBtn').textContent = en ? '+ New Project' : '+ 新建项目';
+  if ($('#projRenameBtn')) $('#projRenameBtn').textContent = en ? 'Rename' : '重命名当前';
+  if ($('#projPopDir')) $('#projPopDir').textContent = shortenDir(state.dir);
+
+  listEl.innerHTML = projs
+    .map(
+      (p) => {
+        const stObj = state.styles?.find((s) => s.id === p.style);
+        const stLabel = en ? (stObj?.en || p.styleName) : p.styleName;
+        return `<div class="proj-item${p.active ? ' is-active' : ''}" data-proj-dir="${esc(p.dir)}">
+        <div class="proj-item-main">
+          <div class="proj-item-top">
+            <span class="sw">${(p.swatch || []).slice(0, 3).map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>
+            <b>${esc(p.name)}</b>
+            ${p.active ? `<span class="proj-active-tag">${en ? 'Active' : '当前'}</span>` : ''}
+          </div>
+          <div class="proj-item-sub">
+            <span>${p.screenCount} ${en ? 'screens' : '屏'} · ${esc(stLabel)}</span>
+            <span>· ${esc(shortenDir(p.dir))}</span>
+          </div>
+        </div>
+        ${projs.length > 1 ? `<button type="button" class="proj-item-rm" data-rm-dir="${esc(p.dir)}" title="${en ? 'Remove from list (keeps files)' : '从列表移除（保留本地文件）'}">×</button>` : ''}
+      </div>`;
+      },
+    )
+    .join('');
+}
+
+function setProjPop(open) {
+  const pop = $('#projPop');
+  if (!pop) return;
+  pop.hidden = !open;
+  $('#projSwitchBtn')?.setAttribute('aria-expanded', String(open));
+  if (open) renderProjectPop();
+}
+
+function openNewProjModal() {
+  setProjPop(false);
+  const m = $('#newProjModal');
+  if (!m) return;
+  const sel = $('#npStyleSelect');
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  if (sel && state?.styles?.length) {
+    sel.innerHTML = state.styles
+      .map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.en || s.id)}) — ${esc(s.scene || s.category || '')}</option>`)
+      .join('');
+    sel.value = state.style || state.styles[0].id;
+  }
+  if ($('#npNameInput')) $('#npNameInput').value = '';
+  if ($('#npDirInput')) $('#npDirInput').value = '';
+  if ($('#newProjTitle')) $('#newProjTitle').textContent = en ? 'Create or Link a Project' : '新建或关联独立项目';
+  m.hidden = false;
+  setTimeout(() => $('#npNameInput')?.focus(), 40);
+}
+function closeNewProjModal() {
+  const m = $('#newProjModal');
+  if (m) m.hidden = true;
+}
+
+$('#projSwitchBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setProjPop(!!$('#projPop')?.hidden);
+});
+$('#projPopNewBtn')?.addEventListener('click', openNewProjModal);
+$('#projNewQuickBtn')?.addEventListener('click', openNewProjModal);
+$('#newProjClose')?.addEventListener('click', closeNewProjModal);
+$('#npCancelBtn')?.addEventListener('click', closeNewProjModal);
+$('#newProjModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeNewProjModal(); });
+
+$('#projList')?.addEventListener('click', async (e) => {
+  const rmBtn = e.target.closest('button[data-rm-dir]');
+  if (rmBtn) {
+    e.stopPropagation();
+    const dir = rmBtn.dataset.rmDir;
+    await fetch('/api/projects/remove', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ dir }),
+    });
+    await load();
+    renderProjectPop();
+    toast(abLang === 'en' ? 'Removed from list (files kept on disk)' : '已从项目列表移除（本地文件已保留）');
+    return;
+  }
+  const row = e.target.closest('.proj-item[data-proj-dir]');
+  if (!row) return;
+  const dir = row.dataset.projDir;
+  setProjPop(false);
+  if (dir === state?.dir) return;
+  const r = await fetch('/api/projects/switch', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ dir }),
+  });
+  if (r.ok) {
+    await load();
+    $('#stage')?.scrollTo({ top: 0, left: 0 });
+    toast(abLang === 'en' ? `Switched to "${state.project}"` : `已切换至项目「${state.project}」（Agent 已自动同步）`);
+  }
+});
+
+$('#projRenameBtn')?.addEventListener('click', async () => {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const next = window.prompt(en ? 'Rename current project:' : '输入新的项目名称：', state?.project || '');
+  if (!next || !next.trim()) return;
+  const r = await fetch('/api/projects/rename', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: next.trim() }),
+  });
+  if (r.ok) {
+    await load();
+    renderProjectPop();
+    toast(en ? 'Project renamed ✓' : `项目已重命名为「${next.trim()}」✓`);
+  }
+});
+
+$('#newProjForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = ($('#npNameInput')?.value || '').trim();
+  if (!name) return;
+  const style = $('#npStyleSelect')?.value || state?.style || 'calm';
+  const dir = ($('#npDirInput')?.value || '').trim();
+  const btn = $('#npSubmitBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/projects/create', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, style, dir }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) {
+      toast(d.error || '新建项目失败');
+      return;
+    }
+    closeNewProjModal();
+    view = 'project';
+    await load();
+    $('#stage')?.scrollTo({ top: 0, left: 0 });
+    toast(
+      abLang === 'en'
+        ? `Created & switched to "${name}" — tell your Agent to start designing!`
+        : `已新建并切换到「${name}」✓ 现在直接让你的 Agent 开始画新项目即可！`,
+    );
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+/* ---------- qr ---------- */
+$('#qrBtn').addEventListener('click', async () => {
+  const pop = $('#qrPop');
+  const open = pop.hidden;
+  pop.hidden = !open;
+  $('#qrBtn').setAttribute('aria-expanded', String(open));
+  if (open && !$('#qr').innerHTML) $('#qr').innerHTML = await (await fetch('/api/qr')).text();
+});
+document.addEventListener('click', (e) => {
+  if (!$('#qrPop').hidden && !e.target.closest('#qrPop,#qrBtn')) { $('#qrPop').hidden = true; $('#qrBtn').setAttribute('aria-expanded', 'false'); }
+  if ($('#projPop') && !$('#projPop').hidden && !e.target.closest('#projPop,#projSwitchBtn')) { setProjPop(false); }
+});
+
+/* ---------- theme toggle ---------- */
+if (localStorage.getItem('ab-dark') === '1') document.body.classList.add('is-dark');
+$('#themeBtn')?.addEventListener('click', () => {
+  const dark = document.body.classList.toggle('is-dark');
+  localStorage.setItem('ab-dark', dark ? '1' : '0');
+});
+
+/* ---------- misc ---------- */
+$('#copyCfg').addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('#mcpCfg').textContent);
+  toast('MCP 配置已复制');
+});
+let toastTimer = 0;
+function toast(t) {
+  const el = $('#toast');
+  el.textContent = t;
+  el.classList.add('is-on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('is-on'), 2600);
+}
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('textarea,input')) { if (e.key === 'Escape') { closeComposer(); closeAuthModal(); closeProModal(); closeNewProjModal(); } return; }
+  if (view === 'project' && (e.key === 'c' || e.key === 'C')) setCommenting(!commenting);
+  if (e.key === 'Escape') {
+    if ($('#newProjModal') && !$('#newProjModal').hidden) { closeNewProjModal(); return; }
+    if ($('#projPop') && !$('#projPop').hidden) { setProjPop(false); return; }
+    if ($('#authModal') && !$('#authModal').hidden) { closeAuthModal(); return; }
+    if ($('#proModal') && !$('#proModal').hidden) { closeProModal(); return; }
+    if (view === 'detail') { backToGallery(); return; }
+    closeComposer(); setCommenting(false); setDrawer(false);
+  }
+});
+
+/* ---------- Global Supabase Auth (Google / GitHub / Email Magic Link) ---------- */
+let sbClient = null;
+let currentUser = null;
+let currentProfile = null;
+let authAccessToken = null;
+
+function setAuthMsg(text, tone = '') {
+  const el = $('#authMsg');
+  if (!el) return;
+  if (!text) { el.hidden = true; el.textContent = ''; el.className = 'auth-msg'; return; }
+  el.hidden = false;
+  el.textContent = text;
+  el.className = `auth-msg${tone ? ' is-' + tone : ''}`;
+}
+
+function openAuthModal() {
+  if (!IS_PUBLIC_DEMO) {
+    // Local CLI workbench doesn't need cloud auth unless buying/fetching key
+    openProModal();
+    return;
+  }
+  const m = $('#authModal');
+  if (!m) return;
+  setAuthMsg('');
+  m.hidden = false;
+  $('#authMenu') && ($('#authMenu').hidden = true);
+}
+function closeAuthModal() {
+  const m = $('#authModal');
+  if (m) m.hidden = true;
+}
+
+let proEntitlement = null;
+
+async function fetchProEntitlement({ withDownload = false } = {}) {
+  if (!window.__APPBENCH_STATIC__ || !authAccessToken) return null;
+  try {
+    const url = withDownload ? '/api/pro/entitlement?download=1' : '/api/pro/entitlement';
+    const r = await fetch(url, {
+      headers: { authorization: `Bearer ${authAccessToken}` },
+    });
+    const d = await r.json().catch(() => null);
+    if (r.ok && d?.ok) {
+      proEntitlement = { ...(proEntitlement || {}), ...d };
+      if (d.unlocked) proUnlocked = true;
+    } else if (d && !d.ok && withDownload) {
+      return d;
+    }
+  } catch {}
+  return proEntitlement;
+}
+
+function refreshProCopyBadges() {
+  document.querySelectorAll('.gcard-copy[data-copy-style]').forEach((b) => {
+    const st = state?.styles?.find((x) => x.id === b.dataset.copyStyle);
+    if (!st) return;
+    const en = typeof abLang !== 'undefined' && abLang === 'en';
+    b.textContent = st.tier === 'pro' && !proUnlocked
+      ? '🔒 Pro'
+      : (en ? 'Copy' : '复制');
+  });
+}
+
+function renderAuthUi() {
+  const btn = $('#authBtn');
+  if (!btn) return;
+  if (!IS_PUBLIC_DEMO) {
+    // Local CLI mode: hide cloud Sign-in button, show clear local Pro status on #topBuyBtn
+    btn.hidden = true;
+    $('#authMenu') && ($('#authMenu').hidden = true);
+    const localInstalled = !!state?.localPro?.installed;
+    if ($('#topBuyBtn')) {
+      $('#topBuyBtn').hidden = false;
+      $('#topBuyBtn').textContent = localInstalled
+        ? (abLang === 'en' ? '★ Pro' : '★ Pro 已激活')
+        : (abLang === 'en' ? 'Unlock Pro' : '解锁 Pro');
+    }
+    return;
+  }
+  btn.hidden = false;
+  if (!currentUser) {
+    btn.className = 'auth-btn';
+    btn.textContent = abLang === 'en' ? 'Sign in' : '登录';
+    $('#authMenu') && ($('#authMenu').hidden = true);
+    if ($('#authAdminBtn')) $('#authAdminBtn').hidden = true;
+    if ($('#topBuyBtn')) $('#topBuyBtn').hidden = false;
+    refreshProCopyBadges();
+    return;
+  }
+  const meta = currentUser.user_metadata || {};
+  const name = currentProfile?.full_name || meta.full_name || meta.name || (currentUser.email || 'User').split('@')[0];
+  const avatar = safeAvatarUrl(currentProfile?.avatar_url || meta.avatar_url || meta.picture || '');
+  const isPro = currentProfile?.tier === 'pro' || proUnlocked;
+  const isOwner = Boolean(proEntitlement?.isAdmin);
+  btn.className = 'auth-btn is-user';
+  btn.innerHTML = `${avatar ? `<img class="auth-avatar" src="${esc(avatar)}" referrerpolicy="no-referrer" alt="">` : `<span class="auth-avatar">${esc(name.slice(0, 1).toUpperCase())}</span>`}<span>${esc(name)}</span><span class="auth-tier-pill${isPro ? ' is-pro' : ''}">${isPro ? 'PRO' : 'FREE'}</span>`;
+  if ($('#authMenuName')) $('#authMenuName').textContent = name;
+  if ($('#authMenuEmail')) $('#authMenuEmail').textContent = currentUser.email || '';
+  if ($('#authMenuTier')) {
+    $('#authMenuTier').textContent = isPro ? 'PRO' : 'FREE';
+    $('#authMenuTier').className = `auth-tier-pill${isPro ? ' is-pro' : ''}`;
+  }
+  if ($('#authAdminBtn')) {
+    $('#authAdminBtn').hidden = !isOwner;
+    $('#authAdminBtn').textContent = abLang === 'en' ? '🛡️ Admin Console' : '🛡️ 管理后台';
+  }
+  if ($('#authUpgradeBtn')) {
+    $('#authUpgradeBtn').textContent = isPro
+      ? (abLang === 'en' ? '✓ Pro Unlocked' : '✓ Pro 已开通')
+      : (abLang === 'en' ? 'Unlock Pro · $14.9' : '解锁 Pro · ¥99');
+  }
+  if ($('#authDownloadProBtn')) {
+    $('#authDownloadProBtn').hidden = !isPro;
+    $('#authDownloadProBtn').textContent = abLang === 'en' ? '⬇ Download Pro Pack' : '⬇ 下载 Pro 资产包';
+  }
+  if ($('#authLicenseBtn')) {
+    const lk = proEntitlement?.licenseKey;
+    $('#authLicenseBtn').hidden = !(isPro && lk);
+    if (lk) $('#authLicenseBtn').textContent = abLang === 'en' ? '📋 Copy CLI Unlock Cmd' : '📋 复制 CLI 激活命令';
+  }
+  if ($('#authResetTestBtn')) {
+    $('#authResetTestBtn').hidden = !(isOwner && isPro);
+  }
+  if ($('#topBuyBtn')) $('#topBuyBtn').hidden = isPro;
+  refreshProCopyBadges();
+  if (view === 'agent') renderAgentHub();
+}
+
+async function syncUserProfile(session) {
+  currentUser = session?.user || null;
+  authAccessToken = session?.access_token || null;
+  currentProfile = null;
+  proEntitlement = null;
+  if (!currentUser && IS_PUBLIC_DEMO) proUnlocked = false;
+  if (currentUser && sbClient) {
+    try {
+      const { data } = await sbClient
+        .from('profiles')
+        .select('id,email,full_name,avatar_url,tier,pro_unlocked_at')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+      if (data) {
+        currentProfile = data;
+        if (data.tier === 'pro') {
+          proUnlocked = true;
+        }
+      }
+      await fetchProEntitlement();
+    } catch {}
+  }
+  renderAuthUi();
+  if (currentUser) {
+    try {
+      if (sessionStorage.getItem('ab-reopen-buy') === '1') {
+        sessionStorage.removeItem('ab-reopen-buy');
+        if (!(currentProfile?.tier === 'pro' || proUnlocked)) openProModal();
+      }
+    } catch {}
+  }
+}
+
+async function ensureSupabase() {
+  if (sbClient) return sbClient;
+  let cfg = window.__APPBENCH_AUTH__ || {};
+  if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
+    try {
+      const apiCfg = await loadCheckoutConfig();
+      if (apiCfg?.supabase?.url && apiCfg?.supabase?.anonKey) {
+        cfg = { supabaseUrl: apiCfg.supabase.url, supabaseAnonKey: apiCfg.supabase.anonKey };
+        window.__APPBENCH_AUTH__ = cfg;
+      }
+    } catch {}
+  }
+  if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) return null;
+  let createClient = null;
+  const localModPath = window.__APPBENCH_STATIC__ ? './supabase.min.js' : '/supabase.min.js';
+  try {
+    const mod = await import(localModPath);
+    if (mod?.createClient) createClient = mod.createClient;
+  } catch {}
+  if (!createClient) return null;
+  sbClient = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  });
+  return sbClient;
+}
+
+async function initAuth() {
+  const sb = await ensureSupabase();
+  if (!sb) { renderAuthUi(); return; }
+  const { data } = await sb.auth.getSession();
+  await syncUserProfile(data?.session || null);
+  sb.auth.onAuthStateChange((_event, session) => {
+    syncUserProfile(session || null);
+  });
+}
+
+async function startOAuth(provider) {
+  if (!IS_PUBLIC_DEMO) {
+    window.open('https://screenbench.dev/studio/#buy', '_blank', 'noopener');
+    closeAuthModal();
+    openProModal();
+    setPayNotice(
+      abLang === 'en'
+        ? 'Opened screenbench.dev/studio in a new tab to sign in with Google. Paste your license key below once signed in!'
+        : '已在新标签页打开官网（screenbench.dev）完成 Google 登录。登录后把授权码粘贴到下方即可激活本机 Pro！',
+    );
+    return;
+  }
+  const sb = await ensureSupabase();
+  if (!sb) {
+    setAuthMsg(
+      abLang === 'en'
+        ? 'Auth service failed to initialize — please hard-refresh the page (Cmd+Shift+R) and try again.'
+        : '登录模块加载失败，请按 Cmd+Shift+R 强制刷新一次页面后重试。',
+      'warn',
+    );
+    return;
+  }
+  let redirectUrl = location.origin + location.pathname;
+  try {
+    if (sessionStorage.getItem('ab-reopen-buy') === '1') redirectUrl += '?buy=1';
+  } catch {}
+  setAuthMsg(
+    abLang === 'en'
+      ? `Redirecting to ${provider === 'google' ? 'Google' : 'GitHub'}…`
+      : `正在跳转到 ${provider === 'google' ? 'Google' : 'GitHub'} 登录…`,
+  );
+  const { error } = await sb.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: redirectUrl },
+  });
+  if (error) setAuthMsg(abLang === 'en' ? `Sign-in failed: ${error.message}` : `登录失败：${error.message}`, 'warn');
+}
+
+$('#authBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!currentUser) { openAuthModal(); return; }
+  const menu = $('#authMenu');
+  if (menu) menu.hidden = !menu.hidden;
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#authWrap') && $('#authMenu')) $('#authMenu').hidden = true;
+});
+$('#authClose')?.addEventListener('click', closeAuthModal);
+$('#authModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeAuthModal(); });
+$('#googleLoginBtn')?.addEventListener('click', () => startOAuth('google'));
+$('#githubLoginBtn')?.addEventListener('click', () => startOAuth('github'));
+$('#emailLoginForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = ($('#authEmailInput')?.value || '').trim();
+  if (!email) return;
+  if (!IS_PUBLIC_DEMO) {
+    window.open('https://screenbench.dev/studio/#buy', '_blank', 'noopener');
+    closeAuthModal();
+    openProModal();
+    setPayNotice(
+      abLang === 'en'
+        ? 'Opened screenbench.dev/studio in a new tab to sign in via email. Paste your license key below once signed in!'
+        : '已在新标签页打开官网（screenbench.dev）完成邮箱登录。登录后把授权码粘贴到下方即可激活本机 Pro！',
+    );
+    return;
+  }
+  const sb = await ensureSupabase();
+  if (!sb) {
+    setAuthMsg(
+      abLang === 'en'
+        ? 'Auth service failed to initialize — please hard-refresh the page (Cmd+Shift+R) and try again.'
+        : '登录模块加载失败，请按 Cmd+Shift+R 强制刷新一次页面后重试。',
+      'warn',
+    );
+    return;
+  }
+  let emailRedir = location.origin + location.pathname;
+  try {
+    if (sessionStorage.getItem('ab-reopen-buy') === '1') emailRedir += '?buy=1';
+  } catch {}
+  setAuthMsg(abLang === 'en' ? 'Sending magic link…' : '正在发送登录链接…');
+  const { error } = await sb.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: emailRedir },
+  });
+  if (error) setAuthMsg(abLang === 'en' ? `Failed to send: ${error.message}` : `发送失败：${error.message}`, 'warn');
+  else setAuthMsg(
+    abLang === 'en'
+      ? `Magic link sent to ${email} — check your inbox and click to sign in.`
+      : `已发送免密登录链接至 ${email}，请在邮箱查收并点击登录。`,
+    'ok',
+  );
+});
+$('#authAgentSetupBtn')?.addEventListener('click', () => {
+  $('#authMenu') && ($('#authMenu').hidden = true);
+  view = 'agent';
+  render();
+  $('#stage').scrollTo({ top: 0, left: 0 });
+});
+$('#authResetTestBtn')?.addEventListener('click', async () => {
+  $('#authMenu') && ($('#authMenu').hidden = true);
+  if (!authAccessToken) return;
+  const r = await fetch('/api/pro/owner-reset', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${authAccessToken}` },
+    body: '{}',
+  });
+  if (r.ok) {
+    proUnlocked = false;
+    if (proEntitlement) proEntitlement = { ...proEntitlement, unlocked: false, licenseKey: null, proArchiveUrl: null };
+    if (currentProfile) currentProfile.tier = 'free';
+    renderAuthUi();
+    toast('已重置回 FREE 状态，可继续测下一笔支付 ✓');
+  }
+});
+$('#authUpgradeBtn')?.addEventListener('click', () => {
+  $('#authMenu') && ($('#authMenu').hidden = true);
+  if (currentProfile?.tier === 'pro' || proUnlocked) {
+    toast(abLang === 'en' ? 'Your AppBench Pro license is active ✓' : '你的 AppBench Pro 商业买断权益已生效 ✓');
+    return;
+  }
+  openProModal();
+});
+$('#authDownloadProBtn')?.addEventListener('click', async () => {
+  $('#authMenu') && ($('#authMenu').hidden = true);
+  const ent = await fetchProEntitlement({ withDownload: true });
+  const en = abLang === 'en';
+  if (ent && ent.ok === false && ent.error) {
+    toast(ent.error);
+    return;
+  }
+  if (ent?.proArchiveUrl) {
+    window.open(ent.proArchiveUrl, '_blank', 'noopener');
+    toast(
+      en
+        ? 'Downloading screenbench-pro.tar.gz — run: screenbench install screenbench-pro.tar.gz'
+        : '开始下载 Pro 资产包（90秒加密签名链接），下载后运行：screenbench install screenbench-pro.tar.gz',
+    );
+  } else {
+    toast(en ? 'Pro pack URL is not configured yet' : 'Pro 离线包下载链接尚未配置');
+  }
+});
+$('#authLicenseBtn')?.addEventListener('click', async () => {
+  const lk = proEntitlement?.licenseKey;
+  if (!lk) return;
+  await navigator.clipboard.writeText(`screenbench activate ${lk}`);
+  $('#authMenu') && ($('#authMenu').hidden = true);
+  toast(abLang === 'en' ? 'Copied CLI activation command (keep private)' : '✓ 已复制 CLI 激活命令（含私人授权码，请勿外传）');
+});
+$('#authLogoutBtn')?.addEventListener('click', async () => {
+  if (sbClient) await sbClient.auth.signOut();
+  currentUser = null;
+  currentProfile = null;
+  authAccessToken = null;
+  proEntitlement = null;
+  adminData = null;
+  if ($('#admList')) $('#admList').innerHTML = '';
+  if ($('#adminModal')) $('#adminModal').hidden = true;
+  if (IS_PUBLIC_DEMO) proUnlocked = false;
+  renderAuthUi();
+  toast(abLang === 'en' ? 'Signed out' : '已退出登录');
+});
+
+/* ---------- Global EN / ZH i18n for Workbench ---------- */
+let abLang = localStorage.getItem('ab-lang') || (/^zh/i.test(navigator.language || '') ? 'zh' : 'en');
+const CAT_EN = { '全部': 'All', '材质': 'Tactile', '极简': 'Minimal', '潮流': 'Trendy', '商业': 'Commercial', '科技': 'Tech', '生活': 'Lifestyle', '艺术': 'Art', '风格': 'Style' };
+const MCAT_EN = {
+  '全部': 'All',
+  'AI 原生': 'AI Native',
+  '移动手势': 'Gestures',
+  '原创': 'Originals',
+  '加载': 'Loaders',
+  '滑块': 'Sliders',
+  '按钮': 'Buttons',
+  '输入': 'Inputs',
+  '卡片': 'Cards',
+  '基础反馈': 'Feedback',
+  '导航转场': 'Navigation',
+  '手势卡片': 'Gestures',
+  'AI 交互': 'AI Motion',
+  '数据微动': 'Data',
+};
+const STYLE_SCENE_EN = {
+  calm: 'Soundscapes · Sleep Podcasts',
+  waylight: 'City Walks · Travel Companion',
+  hera: 'Artisan Objects · Clean D2C',
+  bento: 'Creator Schedule · Reading Blocks',
+  studio: 'Architecture · Project Timeline',
+  receipt: 'Avant-Garde Retail · Swiss Mono',
+  editorial: 'Boutique Hotels · Luxury Stay',
+  soft: 'Artisan Bakery · Local Delivery',
+  matcha: 'Specialty Tea & Coffee · Ordering',
+  paper: 'Trip Dossier · Tactile Tickets',
+  aurora: 'AI Sleep Aid · Sound Coach',
+  optics: 'Art Museum · Exhibition Pass',
+  porcelain: 'Botanical Fragrance · Soft Luxury',
+  doodle: 'Habit Streak · Playful Mascot',
+  fintech: 'Carbon Assets · Live Telemetry',
+  pastelblock: 'Personal Ledger · Soft Wallet',
+  neumorph: 'Smart Home · Tactile Controls',
+  plush: 'Crochet Craft · Knit Studio',
+  volt: 'Strength Coaching · HIIT Tracker',
+  pureai: 'AI Coding Agent · Workspace',
+  gamify: 'Pour-Over Ranks · Blind Tasting',
+  citrus: 'Wood-Fired Bistro · Table Order',
+  crystal: 'Mobility VIP · SuperApp Hub',
+  sunny: 'Social Group-Buy · Deal Market',
+  limeclub: 'Outdoor Camping · Trail Crew',
+};
+
+function humanizeScreenSlug(slugStr) {
+  const clean = String(slugStr || '').replace(/^\d+[-_]?/, '');
+  if (!clean) return String(slugStr || 'Screen');
+  return clean
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => (w.toLowerCase() === 'ai' ? 'AI' : w.toLowerCase() === 'id' ? 'ID' : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(' ');
+}
+
+function trCat(raw, map, en) {
+  if (!en) return raw;
+  const m = raw.match(/^(.+?)(\s+\d+)$/);
+  if (m && map[m[1]]) return `${map[m[1]]}${m[2]}`;
+  return map[raw] || raw;
+}
+
+function applyWorkbenchLang(nextLang) {
+  abLang = nextLang === 'en' ? 'en' : 'zh';
+  localStorage.setItem('ab-lang', abLang);
+  document.documentElement.lang = abLang === 'en' ? 'en' : 'zh-CN';
+  const en = abLang === 'en';
+  const lb = $('#langBtn');
+  if (lb) lb.textContent = en ? '中文' : 'EN';
+
+  const modeLabels = en
+    ? { gallery: 'Styles', motion: 'Motions', project: 'Projects', system: 'System', agent: 'Agent' }
+    : { gallery: '风格', motion: '动效', project: '项目', system: '规范', agent: '接入' };
+  document.querySelectorAll('#mode button').forEach((b) => {
+    if (modeLabels[b.dataset.m]) b.textContent = modeLabels[b.dataset.m];
+  });
+  requestAnimationFrame(() => moveGlider($('#mode')));
+
+  const commentBtn = $('#commentBtn');
+  if (commentBtn) {
+    const svg = commentBtn.querySelector('svg')?.outerHTML || '';
+    commentBtn.innerHTML = `${svg}${en ? 'Annotate' : '批注'}`;
+    commentBtn.title = en ? 'Annotate (C)' : '批注模式（C）';
+  }
+  const qrBtn = $('#qrBtn');
+  if (qrBtn) {
+    const svg = qrBtn.querySelector('svg')?.outerHTML || '';
+    qrBtn.innerHTML = `${svg}${en ? 'Mobile' : '真机'}`;
+  }
+  const fbBtn = $('#fbBtn');
+  if (fbBtn) {
+    const cnt = $('#fbCount')?.outerHTML || '<span class="count" id="fbCount">0</span>';
+    fbBtn.innerHTML = `${en ? 'Notes' : '反馈'}${cnt}`;
+  }
+  if ($('#hint')) $('#hint').textContent = en ? 'Click any element to annotate · Esc to exit' : '点击任意元素添加批注 · Esc 退出';
+  if ($('#drawer .drawer-head b')) $('#drawer .drawer-head b').textContent = en ? 'Notes' : '批注';
+  if ($('#drawer .drawer-tip')) $('#drawer .drawer-tip').innerHTML = en ? '<q>Call get_feedback to resolve notes</q>' : '<q>调用 get_feedback 处理批注</q>';
+  if ($('#qrPop b')) $('#qrPop b').textContent = en ? 'Preview on Phone' : '手机扫码预览';
+  if ($('#qrPop span')) $('#qrPop span').textContent = en ? 'Same Wi-Fi network' : '同一局域网';
+  if ($('#cText')) $('#cText').placeholder = en ? 'Add a note…' : '输入修改意见…';
+  if ($('#composer .kbd')) $('#composer .kbd').textContent = '⌘ Enter';
+  if ($('#cCancel')) $('#cCancel').textContent = en ? 'Cancel' : '取消';
+  if ($('#cSend')) $('#cSend').textContent = en ? 'Save' : '保存';
+
+  if ($('#system .sys-head .sec-h2')) $('#system .sys-head .sec-h2').textContent = en ? 'System & Components' : '规范与组件';
+  if ($('#saveRulesBtn')) $('#saveRulesBtn').textContent = en ? 'Save' : '保存';
+  const sysBoxes = document.querySelectorAll('#system .sys-box-head b');
+  if (sysBoxes[0]) sysBoxes[0].textContent = en ? 'Design Rules' : '设计规范';
+  if (sysBoxes[1]) sysBoxes[1].textContent = en ? 'Brand Tokens' : '品牌变量';
+  if ($('#rulesInput')) {
+    $('#rulesInput').placeholder = en
+      ? '- Primary color deep forest green; no neon\n- Tabular numerals for prices'
+      : '- 主色深森林绿，禁用高饱和荧光色\n- 价格一律使用等宽数字';
+  }
+  if ($('#system .sys-comp-head h2')) {
+    const badge = $('#compCount')?.outerHTML || '<span class="sys-badge" id="compCount">0</span>';
+    $('#system .sys-comp-head h2').innerHTML = `${en ? 'Components' : '组件库'} ${badge}`;
+  }
+
+  if ($('#empty .t-eyebrow')) $('#empty .t-eyebrow').textContent = 'READY';
+  if ($('#empty .sec-h2')) $('#empty .sec-h2').textContent = en ? 'Start Your First Screen' : '开始你的第一屏';
+  const emptySteps = document.querySelectorAll('#empty .steps li');
+  if (emptySteps[0]) { const b = emptySteps[0].querySelector('b'); if (b) b.textContent = en ? 'Connect Agent' : '连接 Agent'; }
+  if (emptySteps[1]) {
+    const b = emptySteps[1].querySelector('b'), sp = emptySteps[1].querySelector('span');
+    if (b) b.textContent = en ? 'Choose Style' : '选择风格';
+    if (sp) sp.textContent = en ? 'Select a visual system from Styles.' : '从风格库选定一套视觉系统。';
+  }
+  if (emptySteps[2]) {
+    const b = emptySteps[2].querySelector('b'), sp = emptySteps[2].querySelector('span');
+    if (b) b.textContent = en ? 'Send Prompt' : '发送指令';
+    if (sp) sp.textContent = en ? '"Call get_design_context and design a 4-screen app."' : '“调用 get_design_context，生成 4 屏应用界面。”';
+  }
+  if ($('#copyCfg')) $('#copyCfg').textContent = en ? 'Copy' : '复制';
+
+  if ($('#newProjTitle')) $('#newProjTitle').textContent = en ? 'New Project' : '新建项目';
+  const npLabels = document.querySelectorAll('#newProjForm .np-field span');
+  if (npLabels[0]) npLabels[0].textContent = en ? 'Name' : '名称';
+  if (npLabels[1]) npLabels[1].textContent = en ? 'Style' : '初始风格';
+  if (npLabels[2]) npLabels[2].textContent = en ? 'Folder (optional)' : '目录路径（选填）';
+  if ($('#npNameInput')) $('#npNameInput').placeholder = en ? 'e.g. Matcha Cafe' : '例如：雾白茶室';
+  if ($('#npDirInput')) $('#npDirInput').placeholder = en ? 'Default ~/.appbench/projects/' : '默认 ~/.appbench/projects/';
+  if ($('#npCancelBtn')) $('#npCancelBtn').textContent = en ? 'Cancel' : '取消';
+  if ($('#npSubmitBtn')) $('#npSubmitBtn').textContent = en ? 'Create →' : '创建 →';
+  if ($('#projNewQuickBtn')) $('#projNewQuickBtn').textContent = en ? '+ New' : '+ 新建';
+  if ($('#projPopTitle')) $('#projPopTitle').textContent = en ? 'Projects' : '项目';
+  if ($('#projPopNewBtn')) $('#projPopNewBtn').textContent = en ? '+ New' : '+ 新建';
+  if ($('#projRenameBtn')) $('#projRenameBtn').textContent = en ? 'Rename' : '重命名';
+
+  if ($('#authAgentSetupBtn')) $('#authAgentSetupBtn').textContent = en ? '⚡ Agent Setup' : '⚡ Agent 接入';
+  if ($('#authResetTestBtn')) $('#authResetTestBtn').textContent = en ? '🔄 Reset to Free' : '🔄 重置为普通用户';
+  if ($('#authLogoutBtn')) $('#authLogoutBtn').textContent = en ? 'Sign out' : '退出登录';
+
+  const authDivSpan = $('#authModal .auth-divider span');
+  if (authDivSpan) authDivSpan.textContent = en ? 'or email magic link' : '或邮箱免密链接';
+  if ($('#proTitle')) $('#proTitle').textContent = en ? 'Unlock Pro' : '解锁全部商业资产';
+  if ($('#proPerks')) {
+    $('#proPerks').innerHTML = en
+      ? [
+          '<li>✓ All 38 multi-screen UI systems (13 Pro)</li>',
+          '<li>✓ All 36 native micro-motions</li>',
+          '<li>✓ Offline CLI & MCP activation (2 devices)</li>',
+        ].join('')
+      : [
+          '<li>✓ 全部 38 套多屏设计系统（含 13 套商业 Pro）</li>',
+          '<li>✓ 全部 36 个原生微交互动效</li>',
+          '<li>✓ 支持 2 台个人设备 CLI / MCP 离线激活</li>',
+        ].join('');
+  }
+  if ($('#proKeyInput')) $('#proKeyInput').placeholder = en ? 'Paste license key' : '粘贴专属授权码';
+  if ($('#mcpModalTitle')) $('#mcpModalTitle').textContent = en ? 'Apply to Local Project' : '应用到本地项目';
+
+  if ($('#agTitle')) $('#agTitle').textContent = en ? 'Connect AI Agent' : '接入 AI Agent';
+  if ($('#agDirLbl')) $('#agDirLbl').textContent = en ? 'Folder' : '目录';
+  if ($('#agQuick1Title')) $('#agQuick1Title').textContent = en ? 'Local Workbench' : '本地工作台';
+  if ($('#agQuick2Title')) $('#agQuick2Title').textContent = en ? 'Activate 13 Pro Styles' : '激活 13 套商业 Pro 风格';
+  if ($('#agMcpTitle')) $('#agMcpTitle').textContent = en ? '1 · Connect MCP' : '1 · 挂载 MCP';
+  if ($('#agPromptTitle')) $('#agPromptTitle').textContent = en ? '2 · Prompts' : '2 · 生成指令';
+  if ($('#agStylePickLbl')) $('#agStylePickLbl').textContent = en ? 'Style' : '风格';
+  if ($('#agP1Badge')) $('#agP1Badge').textContent = en ? 'Recommended' : '推荐';
+  if ($('#agP1Title')) $('#agP1Title').textContent = en ? '4-Screen App Flow' : '4 屏完整流程';
+  if ($('#agP2Badge')) $('#agP2Badge').textContent = en ? 'Specific Style' : '指定风格';
+  if ($('#agP2Title')) $('#agP2Title').textContent = en ? '1:1 Style Build' : '1:1 风格复刻';
+  if ($('#agP3Badge')) $('#agP3Badge').textContent = en ? 'Refine' : '批注精修';
+  if ($('#agP3Title')) $('#agP3Title').textContent = en ? 'Resolve Annotations' : '处理元素批注';
+  const serveCopyBtn = $('#agentSec button[data-ag-copy="serve"]');
+  if (serveCopyBtn) serveCopyBtn.textContent = en ? 'Copy' : '复制';
+  document.querySelectorAll('#agentSec button[data-ag-prompt="flow"], #agentSec button[data-ag-prompt="feedback"]').forEach((b) => { b.textContent = en ? 'Copy' : '复制'; });
+  if (state) renderAgentHub();
+  if ($('#mcpOpenHubBtn')) $('#mcpOpenHubBtn').textContent = en ? 'More Agent setups →' : '更多 Agent 配置 →';
+
+  const gH1 = $('#gallery .gallery-head h1');
+  if (gH1) gH1.textContent = en ? 'UI Design Systems' : 'UI 设计系统';
+  const mH1 = $('#motionSec .gallery-head .sec-h2, #motionSec .gallery-head h1');
+  if (mH1) mH1.textContent = en ? 'Micro-Motions' : '微交互动效';
+
+  if ($('#backBtn')) $('#backBtn').textContent = en ? '← Back' : '← 返回';
+  if ($('#copyStyleBtn')) $('#copyStyleBtn').textContent = en ? 'Copy Code' : '复制源码';
+  if ($('#applyBtn')) $('#applyBtn').textContent = en ? 'Apply' : '应用到项目';
+
+  if (!currentUser && $('#authBtn')) $('#authBtn').textContent = en ? 'Sign in' : '登录';
+  const authH2 = $('#authModalTitle, #authModal h2');
+  if (authH2) authH2.textContent = en ? 'Sign in to ScreenBench' : '登录 ScreenBench';
+  if ($('#emailLoginBtn')) $('#emailLoginBtn').textContent = en ? 'Send link' : '发送链接';
+
+  if ($('#mcpStep1Lbl')) $('#mcpStep1Lbl').textContent = en ? '1 · Install & Connect' : '1 · 安装接入';
+  if ($('#mcpStep2Lbl')) $('#mcpStep2Lbl').textContent = en ? '2 · Send Prompt' : '2 · 发送指令';
+  if ($('#mcpCopyCfgBtn')) $('#mcpCopyCfgBtn').textContent = en ? 'Copy' : '复制';
+  if ($('#mcpCopyPromptBtn')) $('#mcpCopyPromptBtn').textContent = en ? 'Copy' : '复制';
+
+  if ($('#topBuyBtn')) $('#topBuyBtn').textContent = en ? 'Pro $14.9' : 'Pro ¥99';
+  if ($('#proLaunchTag')) $('#proLaunchTag').textContent = en ? '50% OFF' : '首发 5 折';
+  if ($('#proPriceNow')) $('#proPriceNow').textContent = en ? '$14.9' : '¥99';
+  if ($('#proPriceOrig')) $('#proPriceOrig').textContent = en ? '$29' : '¥199';
+  if ($('#proPriceDesc')) $('#proPriceDesc').textContent = en ? 'One-time · Lifetime updates' : '一次买断 · 终身更新';
+  if ($('#proBuyCn')) $('#proBuyCn').textContent = en ? 'WeChat Pay · ¥99' : '微信支付 · ¥99';
+  if ($('#proBuyGlobal')) $('#proBuyGlobal').textContent = 'PayPal · $14.9';
+  if ($('#wxQrTitle')) $('#wxQrTitle').textContent = en ? 'WeChat Pay ¥99.00' : '微信扫码 ¥99.00';
+  if ($('#wxQrDesc')) $('#wxQrDesc').textContent = en ? 'Unlocks automatically after payment' : '付款后自动开通';
+  if ($('#proKeyDivider')) $('#proKeyDivider').textContent = en ? 'Redeem License' : '兑换授权码';
+  if ($('#proUnlockBtn')) $('#proUnlockBtn').textContent = en ? 'Redeem' : '激活';
+  renderAuthUi();
+  if (state) {
+    render();
+    if (motions.length && view !== 'motion') {
+      const mg = $('#mgrid');
+      if (mg) delete mg.dataset.sig;
+    }
+  }
+  requestAnimationFrame(() => moveGlider($('#cats')));
+}
+
+$('#langBtn')?.addEventListener('click', () => applyWorkbenchLang(abLang === 'en' ? 'zh' : 'en'));
+
+/**
+ * PayPal return-url handler.
+ * PayPal appends ?token=<orderId>. We prefer that over the cached id because a
+ * buyer may land here on a different device. Capture is idempotent server-side.
+ */
+async function handlePayPalReturn() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('paid') !== '1') return;
+
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  let orderId = qs.get('token') || '';
+  let pollToken = '';
+  try {
+    if (!orderId) orderId = sessionStorage.getItem('ab-pending-order') || '';
+    pollToken = sessionStorage.getItem('ab-pending-pt') || '';
+  } catch {}
+
+  // Strip PayPal's query params so a refresh does not re-trigger the flow.
+  history.replaceState({}, '', location.pathname);
+
+  if (!orderId) {
+    toast(en ? 'Payment returned but no order was found. Contact support with your PayPal receipt.' : '已从 PayPal 返回，但未找到订单号。请携带 PayPal 收据联系客服。');
+    return;
+  }
+
+  toast(en ? 'Confirming your payment…' : '正在确认支付…');
+  try {
+    const r = await fetch('/api/checkout/capture', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(authAccessToken ? { authorization: `Bearer ${authAccessToken}` } : {}),
+      },
+      body: JSON.stringify({ orderId, pollToken }),
+    });
+    const data = await r.json().catch(() => ({}));
+
+    if (r.ok && data.ok) {
+      if (data.tier === 'pro') {
+        proUnlocked = true;
+        if (currentProfile) currentProfile.tier = 'pro';
+        await fetchProEntitlement();
+        renderAuthUi();
+        toast(en ? 'ScreenBench Pro unlocked ✓ Thank you!' : 'ScreenBench Pro 已解锁 ✓ 感谢支持！');
+      } else if (data.licenseKey) {
+        toast(en ? 'Payment received ✓ Pro unlocked!' : '支付成功 ✓ Pro 权益已绑定账号');
+      } else {
+        toast(en ? 'Payment received. Sign in to bind Pro to your account.' : '支付成功。请登录后绑定 Pro 权益到你的账号。');
+        openProModal();
+      }
+      try {
+        sessionStorage.removeItem('ab-pending-order');
+        sessionStorage.removeItem('ab-pending-pt');
+      } catch {}
+      return;
+    }
+
+    // Capture failed — often because the webhook already fulfilled it.
+    toast(data.error || (en ? 'Payment confirmation failed. Your webhook will still upgrade you.' : '支付确认失败，但 webhook 仍会自动为你开通。'));
+  } catch {
+    toast(en ? 'Network error while confirming payment.' : '确认支付时网络异常，请稍后刷新。');
+  }
+}
+
+function syncTopBarHeight() {
+  const h = $('.top')?.offsetHeight;
+  if (h) document.documentElement.style.setProperty('--top-h', `${h}px`);
+}
+if (typeof ResizeObserver !== 'undefined' && $('.top')) {
+  new ResizeObserver(syncTopBarHeight).observe($('.top'));
+} else {
+  window.addEventListener('resize', syncTopBarHeight);
+}
+syncTopBarHeight();
+
+new EventSource('/events').onmessage = reload;
+applyZoom();
+applyWorkbenchLang(abLang);
+load().then(() => {
+  applyWorkbenchLang(abLang);
+  const qs = new URLSearchParams(location.search);
+  const targetStyle = qs.get('style') || (location.hash.startsWith('#style=') ? decodeURIComponent(location.hash.slice(7)) : '');
+  if (location.hash === '#project' || qs.get('view') === 'project') {
+    view = 'project';
+    render();
+  } else if (location.hash === '#agent' || qs.get('view') === 'agent') {
+    view = 'agent';
+    render();
+  } else if (targetStyle && state?.styles?.some((s) => s.id === targetStyle)) {
+    openDetail(targetStyle);
+  } else if (!IS_PUBLIC_DEMO && state?.screens?.length > 0 && !location.hash) {
+    view = 'project';
+    render();
+  }
+  if (qs.get('buy') === '1' || location.hash === '#buy') openProModal();
+});
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#buy') openProModal();
+  else if (location.hash === '#project') {
+    view = 'project';
+    render();
+  } else if (location.hash === '#agent') {
+    view = 'agent';
+    render();
+  } else if (location.hash.startsWith('#style=')) {
+    const stId = decodeURIComponent(location.hash.slice(7));
+    if (stId && state?.styles?.some((s) => s.id === stId)) openDetail(stId);
+  }
+});
+// Local Workbench CLI Update Notifier + 1-Click Self-Upgrade
+async function checkCliUpdateInWorkbench() {
+  if (window.__APPBENCH_STATIC__) return;
+  const btn = $('#cliUpdateBtn');
+  if (!btn) return;
+  try {
+    const r = await fetch('/api/version');
+    if (!r.ok) return;
+    const info = await r.json().catch(() => null);
+    if (!info?.hasUpdate) return;
+    const en = typeof abLang !== 'undefined' && abLang === 'en';
+    btn.textContent = en ? `⬆ Update v${info.latest}` : `⬆ 升级 v${info.latest}`;
+    btn.title = en
+      ? `Current v${info.current} → Click to auto-upgrade to v${info.latest} (or run: screenbench update)`
+      : `当前 v${info.current} → 点击一键升级至 v${info.latest}（或终端运行 screenbench update）`;
+    btn.hidden = false;
+    btn.onclick = async () => {
+      const isEn = typeof abLang !== 'undefined' && abLang === 'en';
+      btn.disabled = true;
+      btn.textContent = isEn ? 'Upgrading…' : '正在升级…';
+      try {
+        const res = await fetch('/api/self-update', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok && d.ok) {
+          btn.textContent = isEn ? `✓ v${info.latest} Ready` : `✓ 已升至 v${info.latest}`;
+          toast(
+            isEn
+              ? `Upgraded to v${info.latest}! Restart local workbench / MCP to apply.`
+              : `已升级至 v${info.latest}！重启工作台或 MCP 即可生效（命令已复制）`,
+          );
+          try { await navigator.clipboard.writeText('screenbench update'); } catch {}
+        } else {
+          btn.disabled = false;
+          btn.textContent = isEn ? `⬆ Copy Update Cmd` : `⬆ 复制升级命令`;
+          try { await navigator.clipboard.writeText('screenbench update'); } catch {}
+          toast(
+            isEn
+              ? 'Copied "screenbench update" — paste in your terminal to upgrade.'
+              : '已复制「screenbench update」，粘贴到终端回车即可完成升级',
+          );
+        }
+      } catch {
+        btn.disabled = false;
+        btn.textContent = isEn ? `⬆ Update v${info.latest}` : `⬆ 升级 v${info.latest}`;
+        try { await navigator.clipboard.writeText('screenbench update'); } catch {}
+        toast(isEn ? 'Copied "screenbench update" command' : '已复制「screenbench update」升级命令');
+      }
+    };
+  } catch {}
+}
+checkCliUpdateInWorkbench();
+
+initAuth().then(handlePayPalReturn);
+

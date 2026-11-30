@@ -1,0 +1,80 @@
+/* Cozy Plush — warm buttery-cream gradient, 3D wool-felt toy renders, soft honey-yellow pills */
+:root {
+  --bg: #fdfbf5;
+  --surface: #ffffff;
+  --surface-2: #f7f3e8;
+  --ink: #2e261d;
+  --ink-2: #6b5f51;
+  --muted: #9e9384;
+  --line: rgba(46,38,29,.07);
+  --accent: #f2c64d;
+  --accent-ink: #2e261d;
+  --accent-soft: #fdf2cc;
+  --accent-text: #b88412;
+  --pad: 18px;
+  --card-pad: 16px;
+  --section-gap: 14px;
+  --radius: 24px;
+  --radius-btn: 999px;
+  --radius-chip: 999px;
+  --radius-input: 18px;
+  --card-border: 1px solid rgba(46,38,29,.05);
+  --line-style: solid;
+  --font: 'Inter', 'Alibaba PuHuiTi 3.0', 'SF Pro Rounded', 'PingFang SC', sans-serif;
+  --font-display: 'Alibaba PuHuiTi 3.0', 'SF Pro Rounded', sans-serif;
+  --font-heading: 'Alibaba PuHuiTi 3.0', 'SF Pro Rounded', sans-serif;
+  --grain: .09;
+  --heading-weight: 700;
+  --display-weight: 700;
+  --title-size: 26px;
+  --heading-size: 16px;
+  --shadow: 0 12px 28px -14px rgba(96,74,36,.14);
+}
+
+.screen {
+  background: linear-gradient(180deg, #fae8b4 0%, #fdf4d9 22%, #fdfbf5 44%, #fdfbf5 100%);
+}
+.screen.is-sky {
+  background: linear-gradient(180deg, #cfe3f8 0%, #e7f1fb 28%, #fdfbf5 55%, #fdfbf5 100%);
+}
+
+.plush-btn {
+  height: 46px; border-radius: 999px; padding: 0 20px;
+  background: #f2c64d; color: #2e261d; font-size: 14px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  box-shadow: 0 10px 22px -10px rgba(212,158,28,.55);
+}
+.plush-btn-ghost {
+  height: 46px; border-radius: 999px; padding: 0 18px;
+  background: #ffffff; color: #2e261d; font-size: 14px; font-weight: 600;
+  border: 1px solid rgba(46,38,29,.08);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.plush-dock {
+  position: sticky; bottom: 14px; z-index: 30;
+  margin: auto 18px 0; height: 60px; border-radius: 999px;
+  background: rgba(255,255,255,.94); backdrop-filter: blur(16px);
+  border: 1px solid rgba(46,38,29,.06);
+  box-shadow: 0 14px 30px -14px rgba(96,74,36,.18);
+  display: flex; align-items: center; justify-content: space-around; padding: 0 10px;
+}
+.plush-tab {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font-size: 10px; color: var(--muted); padding: 6px 14px; border-radius: 999px;
+}
+.plush-tab.is-active { background: #fdf2cc; color: #2e261d; font-weight: 700; }
+
+/* ---- 通用项目换肤规则（奶油鹅黄绒感治愈） ---- */
+:root {
+  --tabbar-bg: rgba(255,253,247,.92);
+  --tab-active: #b88412;
+  --chip-bg: #ffffff;
+  --chip-active-bg: #f2c64d;
+  --chip-active-ink: #2e261d;
+  --cart-bg: #2e261d;
+  --cart-ink: #fdfbf5;
+}
+.card, .panel { background: rgba(255,255,255,.9); border: 1px solid rgba(212,184,120,.18); box-shadow: 0 14px 30px -16px rgba(120,92,38,.16); }
+.btn-primary { background: #f2c64d; color: #2e261d; box-shadow: 0 10px 22px -10px rgba(212,158,28,.55); font-weight: 700; }
+.quick-ic { background: #fdf2cc; border: 0; color: #b88412; border-radius: 50%; }
+.tabbar { margin: 0 14px 12px; border-radius: 999px; border: 1px solid rgba(46,38,29,.06); padding: 8px 8px 10px; box-shadow: 0 14px 30px -14px rgba(96,74,36,.2); }
