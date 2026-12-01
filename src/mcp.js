@@ -98,7 +98,7 @@ const INSTRUCTIONS = `ScreenBench 是一个移动端（App / 小程序）多屏�
 3. 【严格对齐标杆参考源码的视觉密度】get_design_context 中附有当前风格的完整 tokens.css 与官方标杆多屏参考源码（showcase/*.html）。写每一屏时，必须对齐同等水准的空间层次、主视觉英雄卡、双列数据网格、精致线性图标（<i data-icon="名称"></i>）、清晰字重级差（.t-display / .t-heading / .t-num）以及一级页面的底部导航栏（.tabbar）或二级页面的底部操作栏（.bottom-bar），严禁退化成简陋的上下纯文字堆叠！
 4. 【真实配图与本地资产路径】图片文件统一存放在项目 \`design/assets/\` 目录下（例如 \`design/assets/foo.png\`），在页面 HTML 中统一使用绝对路径 \`/assets/foo.png\` 引用（如 \`<img src="/assets/foo.png">\` 或 \`style="background-image:url('/assets/foo.png')"\`）。需要搜索照片时可调用 search_images 自动缓存到 \`design/assets/\`。
 5. 【在 IDE 右侧面板直接打开内置工作台（核心推荐）】
-   - 在 Cursor / Codex / VS Code 中：当用户要求「启动内置工作台」「在右侧打开工作台」或完成多屏页面生成后，请优先使用宿主自带的 IDE 内置浏览器面板工具（如 Cursor 的 browser_navigate / Simple Browser，或 Codex 的 In-App Browser iab）直接打开完整本地工作台地址 http://localhost:<port>/#project ——这样完整的 5 屏 iPhone 画布、39 套风格切换与 C 键批注会直接嵌在窗口右侧分栏打开！
+   - 在 Cursor / Codex / VS Code 中：当用户要求「启动内置工作台」「在右侧打开工作台」或完成多屏页面生成后，请优先使用宿主自带的 IDE 内置浏览器面板工具（如 Cursor 的 browser_navigate / Simple Browser，或 Codex 的 In-App Browser iab）直接打开完整本地工作台地址 http://localhost:<port>/#project ——这样完整的 5 屏 iPhone 画布、40 套风格切换与 C 键批注会直接嵌在窗口右侧分栏打开！
    - 在 Google Antigravity 中（或用户明确想在聊天气泡内看轻量卡片时）：调用 open_studio（Antigravity 支持 aux_pane 右侧面板，其他客户端会渲染为对话内卡片）。
    - 若当前宿主无内置浏览器面板，再调用 open_workbench 在系统浏览器打开 http://localhost:<port>/#project（严禁裸开单个 design/*.html 文件）。`;
 
@@ -170,7 +170,7 @@ export function buildDesignContextText(project, wbUrl = 'http://localhost:4310/#
   return [
     `# 当前项目：${st.project}`,
     `★ 本地多屏可视化工作台：${wbUrl}`,
-    `【重要预览规范】全部屏幕写完后，请确保本地工作台已启动，并将宿主网页预览 URL 指向 ${wbUrl}（多屏 iPhone 样机并排画布 + 一键换 39 套风格 + 按 C 点选批注 + 扫码真机），严禁指向单个 /screen/xxx 或裸 design/*.html 文件！`,
+    `【重要预览规范】全部屏幕写完后，请确保本地工作台已启动，并将宿主网页预览 URL 指向 ${wbUrl}（多屏 iPhone 样机并排画布 + 一键换 40 套风格 + 按 C 点选批注 + 扫码真机），严禁指向单个 /screen/xxx 或裸 design/*.html 文件！`,
     `【多屏交付规范】除非用户明确要求“只做 1 屏”，否则哪怕用户只提了一个页面切入点，默认也必须规划并连续输出 4–5 张连贯闭环的核心业务流屏幕（如 01-home 总览、02-detail 详情、03-action 核心交互、04-stats 统计复盘），且每屏排版丰富度必须严格看齐下方的「官方标杆参考屏源码」！`,
     `当前风格：${style.name}（${style.id}）— ${style.summary}`,
     styleCatalogHint,
@@ -391,7 +391,7 @@ export async function startMcp({ dir, port, explicitDir = false }) {
     'open_workbench',
     {
       title: '在浏览器打开本地可视化多屏工作台',
-      description: '在用户的默认浏览器中打开本地 ScreenBench 多屏工作台（iPhone 样机横排预览 + 顶部一键换 39 套风格 + 按 C 点选批注 + 手机扫码真机预览）。在完成多屏页面生成后调用一次，方便用户立即检视全套原型。',
+      description: '在用户的默认浏览器中打开本地 ScreenBench 多屏工作台（iPhone 样机横排预览 + 顶部一键换 40 套风格 + 按 C 点选批注 + 手机扫码真机预览）。在完成多屏页面生成后调用一次，方便用户立即检视全套原型。',
     },
     async () => {
       openBrowserUrl(wbUrl);
@@ -614,7 +614,7 @@ export async function startMcp({ dir, port, explicitDir = false }) {
     'ScreenBench Studio',
     STUDIO_APP_URI,
     {
-      description: 'ScreenBench 移动端 UI 可视化工作台（39 套风格库、当前项目多屏预览与批注）',
+      description: 'ScreenBench 移动端 UI 可视化工作台（40 套风格库、当前项目多屏预览与批注）',
       mimeType: RESOURCE_MIME_TYPE,
       _meta: {
         ui: {
@@ -652,7 +652,7 @@ export async function startMcp({ dir, port, explicitDir = false }) {
     {
       title: 'ScreenBench Studio',
       description:
-        '【内置工作台 / 内嵌 MCP App】在对话气泡内或侧边栏直接渲染并打开 ScreenBench 内置可视化工作台（支持浏览 39 套风格、切换风格、预览当前多屏项目与查看批注）。当用户提到「启动内置工作台」「打开内嵌工作台」「打开 Studio」时必须优先调用此工具，不要用外部浏览器替代。',
+        '【内置工作台 / 内嵌 MCP App】在对话气泡内或侧边栏直接渲染并打开 ScreenBench 内置可视化工作台（支持浏览 40 套风格、切换风格、预览当前多屏项目与查看批注）。当用户提到「启动内置工作台」「打开内嵌工作台」「打开 Studio」时必须优先调用此工具，不要用外部浏览器替代。',
       inputSchema: {
         tab: z.enum(['styles', 'screens', 'feedback']).optional().describe('默认打开的标签页：styles / screens / feedback'),
         style: z.string().optional().describe('可选：直接定位到某个风格 id 的详情页'),
