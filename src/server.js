@@ -633,11 +633,21 @@ ${!screenName && scList.length > 1 ? `\n（该风格共含 ${scList.length} 张�
       if (p === '/api/feedback' && req.method === 'POST') {
         const b = await readJsonBody(req);
         if (!b.text || !b.screen) return send(res, 400, { error: '需要 screen 和 text' });
+        const rawBox = b.box && typeof b.box === 'object' ? b.box : null;
+        const box = rawBox && [rawBox.x, rawBox.y, rawBox.w, rawBox.h].every((v) => Number.isFinite(Number(v)))
+          ? {
+              x: Math.max(0, Math.min(390, Math.round(Number(rawBox.x)))),
+              y: Math.max(0, Math.min(5000, Math.round(Number(rawBox.y)))),
+              w: Math.max(4, Math.min(390, Math.round(Number(rawBox.w)))),
+              h: Math.max(4, Math.min(5000, Math.round(Number(rawBox.h)))),
+            }
+          : null;
         const fb = project.addFeedback({
           screen: String(b.screen).slice(0, 80),
           selector: b.selector ? String(b.selector).slice(0, 240) : null,
           target: String(b.target || '整屏').slice(0, 120),
           snippet: String(b.snippet || '').slice(0, 600),
+          ...(box ? { box } : {}),
           text: String(b.text).slice(0, 2000),
         });
         return send(res, 200, fb);

@@ -565,9 +565,8 @@ function render() {
   $('#cats').hidden = view !== 'gallery';
   $('#detailBar').hidden = view !== 'detail' && view !== 'share';
   $('#projBar').hidden = IS_PUBLIC_DEMO ? !(view === 'project' && Boolean(currentUser) && cloudProjects.length > 0) : (view !== 'project' && view !== 'system');
-  $('#zoomWrap').hidden = !isRail;
   $('#canvasBar').hidden = !isRail;
-  if (!isRail) { exitLive(); if ($('#zoomMenu')) $('#zoomMenu').hidden = true; }
+  if (!isRail) { exitLive(); closePinPop(); if ($('#zoomMenu')) $('#zoomMenu').hidden = true; }
   $('#commentBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
   $('#qrBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
   $('#fbBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
@@ -663,7 +662,7 @@ function render() {
       if ($('#projScreenCnt')) $('#projScreenCnt').textContent = en ? `${state.screens.length} scr` : `${state.screens.length} 屏`;
       if ($('#projStyleBtn')) {
         $('#projStyleBtn').hidden = false;
-        $('#projStyleBtn').innerHTML = `<span class="sw">${(cur?.swatch || []).map((c) => `<i style="background:${safeCssColor(c)}"></i>`).join('')}</span>${esc(en ? cur?.en || cur?.name || state.style : cur?.name || state.style)} · ${en ? 'Style' : '换风格'}`;
+        $('#projStyleBtn').innerHTML = `<span class="sw">${(cur?.swatch || []).map((c) => `<i style="background:${safeCssColor(c)}"></i>`).join('')}</span>${esc(en ? cur?.en || cur?.name || state.style : cur?.name || state.style)}`;
       }
       if ($('#projNewQuickBtn')) $('#projNewQuickBtn').hidden = false;
       if ($('#projCloudSyncBtn')) {
@@ -1498,6 +1497,8 @@ $('#compGrid').addEventListener('click', async (e) => {
 
 /* ---------- multi-screen canvas: frames ---------- */
 const pad2 = (n) => String(n).padStart(2, '0');
+let pinPopId = 0;
+let pinPopEditing = false;
 function frameEntryBySource(src) {
   return [...frames.entries()].find(([, f]) => f.iframe?.contentWindow === src) || null;
 }
@@ -1509,17 +1510,23 @@ function makeFrame(s) {
   const el = document.createElement('article');
   el.className = 'phone';
   el.dataset.name = s.name;
-  el.innerHTML = `<div class="device"><div class="bezel"><iframe sandbox="allow-scripts" title="${esc(s.title)}" loading="lazy"></iframe></div></div>
-    <div class="cap"><span class="num"></span><span class="ttl"></span><button class="pins" type="button"></button><button class="cap-live" type="button">交互</button><button class="cap-copy" type="button">复制此屏给 AI</button><button class="cap-btn" type="button">整屏批注</button></div>`;
-  const obj = { el, iframe: el.querySelector('iframe'), src: '' };
+  el.innerHTML = `<div class="device"><div class="bezel"><iframe sandbox="allow-scripts" title="${esc(s.title)}" loading="lazy"></iframe></div><div class="pin-layer"></div></div>
+    <div class="cap"><span class="num" title="点击聚焦此屏"></span><span class="ttl" title="点击聚焦此屏"></span><button class="pins" type="button"></button><button class="cap-live" type="button">交互</button><button class="cap-copy" type="button">复制此屏给 AI</button><button class="cap-btn" type="button">整屏批注</button></div>`;
+  const obj = { el, iframe: el.querySelector('iframe'), pinLayer: el.querySelector('.pin-layer'), src: '' };
   // iframes get recreated inside .bezel, so listen for load in the capture phase on the article itself
   el.addEventListener('load', (e) => {
     if (e.target?.tagName !== 'IFRAME') return;
     const entry = [...frames.entries()].find(([, v]) => v.el === el);
     if (entry) syncFrame(entry[0]);
   }, true);
+  const focusThis = () => {
+    const idx = [...railEl.children].indexOf(el);
+    if (idx >= 0) focusScreen(idx, true);
+  };
+  el.querySelector('.cap .num').addEventListener('click', focusThis);
+  el.querySelector('.cap .ttl').addEventListener('click', focusThis);
   el.querySelector('.cap-btn').addEventListener('click', () => {
-    openComposer({ screen: el.dataset.name, selector: null, target: '整屏', snippet: '', chain: [], rect: null });
+    openComposer({ screen: el.dataset.name, selector: null, target: '整屏', snippet: '', chain: [], rect: null, box: null });
   });
   el.querySelector('.cap-copy').addEventListener('click', () => {
     const sid = el.dataset.styleId;
@@ -1607,15 +1614,63 @@ function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
 
 function syncFrame(key, name) {
   const f = frames.get(key);
-  if (!f?.iframe?.contentWindow || !state || view !== 'project') return;
+  if (!f?.iframe?.contentWindow || !state || view !== 'project') {
+    if (f?.pinLayer) f.pinLayer.innerHTML = '';
+    return;
+  }
   const screenName = name || f.screenName || key.split(':').slice(2).join(':');
   const items = state.feedback
-    .filter((x) => !x.resolved && x.screen === screenName && x.selector)
-    .map((x) => ({ selector: x.selector, n: x.id, text: String(x.text || '').slice(0, 160) }));
+    .filter((x) => !x.resolved && x.screen === screenName)
+    .map((x) => ({ selector: x.selector || null, box: x.box || null, n: x.id, text: String(x.text || '').slice(0, 160) }));
   f.iframe.contentWindow.postMessage({ __ab: 'mode', on: commenting }, '*');
   f.iframe.contentWindow.postMessage({ __ab: 'pins', items }, '*');
 }
 const syncAll = () => { for (const k of frames.keys()) syncFrame(k); };
+
+function renderFramePins(f, rects) {
+  const layer = f?.pinLayer;
+  if (!layer || !state || view !== 'project') return;
+  const openMap = new Map(state.feedback.filter((x) => !x.resolved).map((x) => [x.id, x]));
+  const frag = document.createDocumentFragment();
+  let wholeIdx = 0;
+  for (const r of rects || []) {
+    const fb = openMap.get(Number(r.id));
+    if (!fb) continue;
+    if (r.box) {
+      const bx = document.createElement('div');
+      bx.className = `c-box${pinPopId === fb.id ? ' is-active' : ''}`;
+      bx.dataset.pid = fb.id;
+      bx.style.left = `${r.box.x}px`;
+      bx.style.top = `${r.box.y}px`;
+      bx.style.width = `${r.box.w}px`;
+      bx.style.height = `${r.box.h}px`;
+      frag.appendChild(bx);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `c-pin${r.box ? ' is-region' : r.whole ? ' is-whole' : ''}${pinPopId === fb.id ? ' is-active' : ''}`;
+    btn.dataset.pid = fb.id;
+    const px = r.whole ? 364 : r.x;
+    const py = r.whole ? 56 + wholeIdx++ * 34 : r.y;
+    btn.style.left = `${px}px`;
+    btn.style.top = `${py}px`;
+    btn.innerHTML = `${fb.id}<span class="c-pin-tip">${esc(fb.text)}</span>`;
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      openPinPop(fb.id, btn);
+    });
+    btn.addEventListener('pointerenter', () => {
+      if (fb.selector || fb.box) f.iframe?.contentWindow?.postMessage({ __ab: 'select', selector: fb.selector || null, box: fb.box || null }, '*');
+    });
+    btn.addEventListener('pointerleave', () => {
+      if (pinPopId !== fb.id && !pending) f.iframe?.contentWindow?.postMessage({ __ab: 'select', selector: null, box: null }, '*');
+    });
+    frag.appendChild(btn);
+  }
+  layer.innerHTML = '';
+  layer.appendChild(frag);
+  if (pinPopId) positionPinPop();
+}
 
 function flash(f) {
   f.el.classList.add('is-new');
@@ -1660,6 +1715,7 @@ function applyCam() {
   }, 300);
   if (!camCurRaf) camCurRaf = requestAnimationFrame(() => { camCurRaf = 0; updateCurrentScreen(); });
   if (pending && !$('#composer').hidden) positionComposer();
+  if (pinPopId && !$('#pinPop').hidden) positionPinPop();
 }
 function applyZoom() { applyCam(); }
 
@@ -1934,7 +1990,7 @@ const hasLive = () => Boolean(railEl.querySelector('.phone.is-live'));
     const isMiddle = e.button === 1;
     const isLeft = e.button === 0;
     if (!isMiddle && !isLeft) return;
-    if (!isMiddle && !spaceHeld && e.target.closest('button, a, input, textarea, select, .composer')) return;
+    if (!isMiddle && !spaceHeld && e.target.closest('button, a, input, textarea, select, .composer, .pin-pop, .cap .num, .cap .ttl')) return;
     stopCamAnim();
     panning = true;
     moved = false;
@@ -2007,6 +2063,7 @@ const hasLive = () => Boolean(railEl.querySelector('.phone.is-live'));
     }
     lastTap = { t: now, el: phone };
     if (hasLive() && !downTarget?.closest?.('.phone.is-live')) exitLive();
+    if (pinPopId && !downTarget?.closest?.('.c-pin, .pin-pop')) closePinPop();
   };
   window.addEventListener('pointerup', endPan);
   window.addEventListener('pointercancel', endPan);
@@ -2047,10 +2104,26 @@ const hasLive = () => Boolean(railEl.querySelector('.phone.is-live'));
       return;
     }
     if (typing) return;
+    if (e.key === 'Escape' && pinPopId) { closePinPop(); e.stopImmediatePropagation(); return; }
     if (e.key === 'Escape' && hasLive()) { exitLive(); e.stopImmediatePropagation(); return; }
     if (e.shiftKey && e.code === 'Digit1') { e.preventDefault(); fitAll(true); return; }
     if (e.shiftKey && e.code === 'Digit2') { e.preventDefault(); focusScreen(Math.max(0, curScreenIdx)); return; }
     if (e.shiftKey && e.code === 'Digit0') { e.preventDefault(); setZoom(1); return; }
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (e.key >= '1' && e.key <= '9') {
+        const idx = Number(e.key) - 1;
+        if (idx < railCount) { e.preventDefault(); focusScreen(idx, true); return; }
+      }
+      if (e.key === 'f' || e.key === 'F') { e.preventDefault(); focusScreen(Math.max(0, curScreenIdx), true); return; }
+      if (e.key === 'g' || e.key === 'G') {
+        e.preventDefault();
+        railLayout = railLayout === 'grid' ? 'row' : 'grid';
+        localStorage.setItem('ab-rail-layout', railLayout);
+        updateRailLayout(railCount);
+        requestAnimationFrame(() => fitAll(true));
+        return;
+      }
+    }
     if (e.key === '=' || e.key === '+') { e.preventDefault(); setZoom(cam.z * 1.25); return; }
     if (e.key === '-' || e.key === '_') { e.preventDefault(); setZoom(cam.z / 1.25); return; }
     if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -2070,7 +2143,8 @@ const hasLive = () => Boolean(railEl.querySelector('.phone.is-live'));
     const entry = frameEntryBySource(e.source);
     if (!entry) return;
     if (d.__ab === 'esc') {
-      if (pending) closeComposer();
+      if (pinPopId) closePinPop();
+      else if (pending) closeComposer();
       else if (hasLive()) exitLive();
       else if (commenting) setCommenting(false);
       return;
@@ -2095,13 +2169,13 @@ const hasLive = () => Boolean(railEl.querySelector('.phone.is-live'));
 /* ---------- annotate mode ---------- */
 function setCommenting(on) {
   commenting = on;
-  if (on) exitLive();
+  if (on) { exitLive(); closePinPop(); }
   document.body.classList.toggle('commenting', on);
   $('#commentBtn').setAttribute('aria-pressed', String(on));
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   $('#hint').textContent = en
-    ? 'Click any element to annotate · Space + drag to pan · Esc to exit'
-    : '点选任意元素添加批注 · 空格 + 拖动平移画布 · Esc 退出';
+    ? 'Click an element or drag to box a region · Space + drag to pan · Esc to exit'
+    : '点选元素或按住拖框选区 · 空格 + 拖动平移 · Esc 退出';
   $('#hint').hidden = !on;
   if (!on && pending) closeComposer();
   syncAll();
@@ -2114,22 +2188,36 @@ window.addEventListener('message', (e) => {
   if (view !== 'project') return;
   const entry = frameEntryBySource(e.source);
   if (!entry) return;
-  if (d.__ab === 'pick') {
+  if (d.__ab === 'ready') {
+    syncFrame(entry[0]);
+  } else if (d.__ab === 'pin-rects') {
+    renderFramePins(entry[1], d.rects);
+  } else if (d.__ab === 'pick') {
+    closePinPop();
+    const screenName = entry[1].screenName || entry[0].split(':').slice(2).join(':');
     openComposer({
-      screen: entry[1].screenName || entry[0].split(':').slice(2).join(':'),
-      selector: d.selector,
-      target: d.target,
-      snippet: d.snippet,
+      screen: screenName,
+      selector: d.selector || null,
+      target: d.target || '整屏',
+      snippet: d.snippet || '',
       chain: Array.isArray(d.chain) ? d.chain.slice(0, 5) : [],
       rect: d.rect || null,
+      box: d.box || null,
     });
+    // Gently zoom in if user picked an element while zoomed far out
+    if (cam.z < 0.62 && innerWidth > 680) {
+      const el = entry[1].el;
+      const b = phoneBox(el);
+      const p = viewportPad();
+      const vw = stageEl.clientWidth - p.l - p.r;
+      const vh = stageEl.clientHeight - p.t - p.b;
+      const targetZ = Math.min(0.78, Math.max(cam.z, (vh * 0.9) / b.h));
+      const tx = p.l + Math.max(24, (vw - b.w * targetZ - 380) / 2) - b.x * targetZ;
+      const ty = p.t + (vh - b.h * targetZ) / 2 - b.y * targetZ;
+      setCam({ x: tx, y: ty, z: targetZ }, true);
+    }
   } else if (d.__ab === 'pin-click') {
-    const fb = state.feedback.find((x) => x.id === Number(d.id));
-    if (!fb) return;
-    fbTab = fb.resolved ? 'done' : 'open';
-    setDrawer(true);
-    renderFeedback();
-    highlightFeedbackItem(fb.id);
+    openPinPop(Number(d.id));
   }
 });
 
@@ -2167,7 +2255,8 @@ function setComposerTarget(i) {
 function renderComposerHead() {
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   const title = state?.screens?.find((s) => s.name === pending.screen)?.title || pending.screen;
-  $('#cScreen').innerHTML = `<b>${esc(title)}</b> · ${esc(pending.selector ? pending.target : en ? 'Whole screen' : '整屏')}`;
+  const tgt = pending.selector ? pending.target : pending.box ? pending.target : en ? 'Whole screen' : '整屏';
+  $('#cScreen').innerHTML = `<b>${esc(title)}</b> · ${esc(tgt)}`;
   const chain = pending.chain || [];
   $('#cChain').innerHTML = chain.length > 1
     ? chain
@@ -2238,18 +2327,18 @@ function positionComposer() {
   box.style.top = `${Math.round(y)}px`;
 }
 function closeComposer() {
-  if (pending) frameByScreen(pending.screen)?.iframe?.contentWindow?.postMessage({ __ab: 'select', selector: null }, '*');
+  if (pending) frameByScreen(pending.screen)?.iframe?.contentWindow?.postMessage({ __ab: 'select', selector: null, box: null }, '*');
   $('#composer').hidden = true;
   pending = null;
 }
 async function sendComment() {
   const text = $('#cText').value.trim();
   if (!text || !pending) return;
-  const { screen, selector, target, snippet } = pending;
+  const { screen, selector, target, snippet, box } = pending;
   const btn = $('#cSend');
   btn.disabled = true;
   try {
-    const r = await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ screen, selector, target, snippet, text }) });
+    const r = await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ screen, selector, target, snippet, ...(box ? { box } : {}), text }) });
     if (!r.ok) throw new Error(String(r.status));
     closeComposer();
     toast(abLang === 'en' ? 'Note saved · keep clicking to add more, or tell your Agent "call get_feedback"' : '已记录 · 可继续点选下一处，或对 Agent 说「调用 get_feedback 处理批注」');
@@ -2268,6 +2357,130 @@ $('#cText').addEventListener('keydown', (e) => {
     e.preventDefault();
     sendComment();
   }
+});
+
+/* ---------- inline pin popover (#pinPop) ---------- */
+function openPinPop(id) {
+  const fb = state?.feedback?.find((x) => x.id === Number(id));
+  if (!fb) { closePinPop(); return; }
+  pinPopId = fb.id;
+  pinPopEditing = false;
+  renderPinPop();
+  $('#pinPop').hidden = false;
+  syncPinActiveState();
+  const f = frameByScreen(fb.screen);
+  if (f?.iframe?.contentWindow) {
+    f.iframe.contentWindow.postMessage({ __ab: 'select', selector: fb.selector || null, box: fb.box || null }, '*');
+  }
+  requestAnimationFrame(positionPinPop);
+}
+function closePinPop() {
+  if (!pinPopId) return;
+  const fb = state?.feedback?.find((x) => x.id === pinPopId);
+  if (fb) frameByScreen(fb.screen)?.iframe?.contentWindow?.postMessage({ __ab: 'select', selector: null, box: null }, '*');
+  pinPopId = 0;
+  pinPopEditing = false;
+  if ($('#pinPop')) $('#pinPop').hidden = true;
+  syncPinActiveState();
+}
+function syncPinActiveState() {
+  railEl.querySelectorAll('.c-pin, .c-box').forEach((n) => n.classList.toggle('is-active', Number(n.dataset.pid) === pinPopId));
+}
+function renderPinPop() {
+  const fb = state?.feedback?.find((x) => x.id === pinPopId);
+  if (!fb) { closePinPop(); return; }
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const title = state.screens.find((s) => s.name === fb.screen)?.title || fb.screen;
+  $('#ppId').textContent = fb.id;
+  $('#ppMeta').textContent = `${title}${fb.box ? (en ? ' · Region' : ' · 框选区域') : fb.selector ? '' : (en ? ' · Whole screen' : ' · 整屏')}`;
+  const tgt = $('#ppTarget');
+  if (fb.selector || fb.box) {
+    tgt.textContent = fb.target || fb.selector || '';
+    tgt.hidden = false;
+  } else {
+    tgt.hidden = true;
+  }
+  const body = $('#ppBody');
+  const edit = $('#ppEdit');
+  if (pinPopEditing) {
+    body.hidden = true;
+    edit.hidden = false;
+    edit.value = fb.text;
+    $('#ppActs').innerHTML = `<button type="button" data-ppa="cancel">${en ? 'Cancel' : '取消'}</button><button type="button" class="is-primary" data-ppa="save">${en ? 'Save' : '保存'}</button>`;
+    requestAnimationFrame(() => edit.focus());
+  } else {
+    body.hidden = false;
+    body.textContent = fb.text;
+    edit.hidden = true;
+    $('#ppActs').innerHTML = `<button type="button" data-ppa="list">${en ? 'All notes' : '全部批注'}</button><span class="pp-spacer"></span><button type="button" data-ppa="edit">${en ? 'Edit' : '编辑'}</button><button type="button" class="is-danger" data-ppa="delete">${en ? 'Delete' : '删除'}</button>${fb.resolved ? '' : `<button type="button" class="is-primary" data-ppa="resolve">${en ? 'Done' : '完成'}</button>`}`;
+  }
+}
+function positionPinPop() {
+  const box = $('#pinPop');
+  if (!pinPopId || !box || box.hidden) return;
+  const pin = railEl.querySelector(`.c-pin[data-pid="${pinPopId}"]`);
+  const fb = state?.feedback?.find((x) => x.id === pinPopId);
+  const f = fb ? frameByScreen(fb.screen) : null;
+  const anchor = pin ? pin.getBoundingClientRect() : f ? f.el.querySelector('.bezel').getBoundingClientRect() : null;
+  if (!anchor) return;
+  const W = box.offsetWidth || 304;
+  const H = box.offsetHeight || 170;
+  const topMin = stageEl.getBoundingClientRect().top + 10;
+  const rightLimit = innerWidth - 12 - (!$('#drawer').hidden ? 360 : 0);
+  let x = anchor.right + 12;
+  let y = anchor.top - 12;
+  if (x + W > rightLimit) x = anchor.left - 12 - W;
+  if (x < 12) {
+    x = Math.max(12, Math.min(rightLimit - W, anchor.left - W / 2));
+    y = anchor.bottom + 12;
+  }
+  y = Math.max(topMin, Math.min(innerHeight - H - 12, y));
+  box.style.left = `${Math.round(x)}px`;
+  box.style.top = `${Math.round(y)}px`;
+}
+$('#ppClose')?.addEventListener('click', closePinPop);
+$('#ppActs')?.addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-ppa]');
+  if (!b || !pinPopId) return;
+  const id = pinPopId;
+  const act = b.dataset.ppa;
+  if (act === 'edit') { pinPopEditing = true; renderPinPop(); return; }
+  if (act === 'cancel') { pinPopEditing = false; renderPinPop(); return; }
+  if (act === 'list') {
+    const fb = state?.feedback?.find((x) => x.id === id);
+    closePinPop();
+    if (fb) {
+      fbTab = fb.resolved ? 'done' : 'open';
+      setDrawer(true);
+      renderFeedback();
+      highlightFeedbackItem(fb.id);
+    }
+    return;
+  }
+  if (act === 'save') {
+    const text = $('#ppEdit')?.value.trim();
+    if (!text) return;
+    await fetch(`/api/feedback/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+    pinPopEditing = false;
+    await load();
+    renderPinPop();
+    return;
+  }
+  if (act === 'resolve') {
+    await fetch(`/api/feedback/${id}/resolve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    closePinPop();
+    load();
+    return;
+  }
+  if (act === 'delete') {
+    await fetch(`/api/feedback/${id}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' });
+    closePinPop();
+    load();
+  }
+});
+$('#ppEdit')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#ppActs button[data-ppa="save"]')?.click(); }
+  if (e.key === 'Escape') { e.stopPropagation(); pinPopEditing = false; renderPinPop(); }
 });
 
 /* ---------- feedback drawer ---------- */
@@ -2292,8 +2505,8 @@ function renderFeedback() {
   const list = (fbTab === 'open' ? open : done).sort((a, b) => b.id - a.id);
   $('#fbList').innerHTML = list.length
     ? list.map((f) => `<li class="fb${f.resolved ? ' is-done' : ''}" data-fid="${f.id}">
-        <div class="fb-top"><span class="fb-id">${f.id}</span><span>${esc(titleOf(f.screen))}</span>${f.selector ? '' : `<span>· ${en ? 'Whole screen' : '整屏'}</span>`}</div>
-        ${f.selector ? `<div class="fb-target" title="${esc(f.selector)}">${esc(f.target)}</div>` : ''}
+        <div class="fb-top"><span class="fb-id">${f.id}</span><span>${esc(titleOf(f.screen))}</span>${f.box ? `<span>· ${en ? 'Region' : '框选区域'}</span>` : f.selector ? '' : `<span>· ${en ? 'Whole screen' : '整屏'}</span>`}</div>
+        ${f.selector || f.box ? `<div class="fb-target" title="${esc(f.selector || f.target)}">${esc(f.target)}</div>` : ''}
         ${fbEditing === f.id
           ? `<textarea class="fb-edit" data-edit="${f.id}">${esc(f.text)}</textarea>`
           : `<div class="fb-text">${esc(f.text)}</div>`}
@@ -2322,8 +2535,8 @@ function focusFeedback(fb) {
   const idx = [...railEl.children].findIndex((el) => el.dataset.name === fb.screen);
   if (idx < 0) return;
   focusScreen(idx, true);
-  if (fb.selector) {
-    setTimeout(() => frameByScreen(fb.screen)?.iframe?.contentWindow?.postMessage({ __ab: 'flash', selector: fb.selector }, '*'), 360);
+  if (fb.selector || fb.box) {
+    setTimeout(() => frameByScreen(fb.screen)?.iframe?.contentWindow?.postMessage({ __ab: 'flash', selector: fb.selector || null, box: fb.box || null }, '*'), 360);
   }
 }
 $('#fbTabs').addEventListener('click', (e) => {
@@ -2369,7 +2582,14 @@ $('#fbCopyAll').addEventListener('click', async () => {
   const open = state.feedback.filter((f) => !f.resolved).sort((a, b) => a.id - b.id);
   if (!open.length) return;
   const titleOf = (n) => state.screens.find((s) => s.name === n)?.title || n;
-  const lines = open.map((f) => `#${f.id} [${titleOf(f.screen)} · ${f.screen}] ${f.selector ? `${en ? 'Target' : '目标'}：${f.target}（${f.selector}）` : en ? 'Whole screen' : '整屏'}\n   → ${f.text}`);
+  const lines = open.map((f) => {
+    const loc = f.box
+      ? `${en ? 'Region' : '框选区域'} (${f.box.x},${f.box.y} ${f.box.w}×${f.box.h})`
+      : f.selector
+        ? `${en ? 'Target' : '目标'}：${f.target}（${f.selector}）`
+        : en ? 'Whole screen' : '整屏';
+    return `#${f.id} [${titleOf(f.screen)} · ${f.screen}] ${loc}\n   → ${f.text}`;
+  });
   const txt = en
     ? `Please resolve these ScreenBench annotations (${open.length}). Edit design/<screen>.html accordingly, then call resolve_feedback for each id:\n\n${lines.join('\n')}`
     : `请处理以下 ScreenBench 批注（共 ${open.length} 条），修改对应 design/<屏幕>.html，完成后逐条调用 resolve_feedback 标记：\n\n${lines.join('\n')}`;
