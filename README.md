@@ -40,8 +40,8 @@ When you ask an AI agent for *"a clean modern app UI"*, screen 1 looks passable 
 | Waylight Mist | Color Bento | Gamify Arcade | Crystal Travel |
 | :---: | :---: | :---: | :---: |
 | <img src="https://screenbench.dev/free-previews/waylight.webp?v=2" width="200" alt="Waylight Mist" /> | <img src="https://screenbench.dev/free-previews/bento.webp?v=2" width="200" alt="Color Bento" /> | <img src="https://screenbench.dev/free-previews/gamify.webp?v=2" width="200" alt="Gamify Arcade" /> | <img src="https://screenbench.dev/free-previews/crystal.webp?v=2" width="200" alt="Crystal Travel" /> |
-| **Soft Aura** | **Clean D2C** | **Paper Specimen** | **LimeClub Camp** |
-| <img src="https://screenbench.dev/free-previews/calm.webp?v=3" width="200" alt="Soft Aura" /> | <img src="https://screenbench.dev/free-previews/hera.webp?v=3" width="200" alt="Clean D2C" /> | <img src="https://screenbench.dev/free-previews/paper.webp?v=3" width="200" alt="Paper Specimen" /> | <img src="https://screenbench.dev/free-previews/limeclub.webp?v=3" width="200" alt="LimeClub Camp" /> |
+| **Soft Aura** | **Clean D2C** | **Frosted Pocket** | **LimeClub Camp** |
+| <img src="https://screenbench.dev/free-previews/calm.webp?v=4" width="200" alt="Soft Aura" /> | <img src="https://screenbench.dev/free-previews/hera.webp?v=4" width="200" alt="Clean D2C" /> | <img src="https://screenbench.dev/free-previews/paper.webp?v=4" width="200" alt="Frosted Pocket" /> | <img src="https://screenbench.dev/free-previews/limeclub.webp?v=4" width="200" alt="LimeClub Camp" /> |
 
 ---
 

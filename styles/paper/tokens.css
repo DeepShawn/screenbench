@@ -1,258 +1,252 @@
-/* Paper Specimen — cotton rag paper, washi-tape mounts, perforated stamp edges, risograph vermilion & moss ink */
+/* Frosted Pocket — translucent frosted acrylic sleeves, fanned peeking slips, die-cut white-rim stickers & liquid glass bar */
 :root {
-  --bg: #f7f3e8;
-  --surface: #fcfaf3;
-  --surface-2: #ede6d3;
-  --ink: #1e1c18;
-  --ink-2: #544f44;
-  --muted: #8a8272;
-  --line: rgba(30, 28, 24, 0.12);
-  --accent: #2d4c3e;
-  --accent-ink: #fcfaf3;
-  --accent-soft: #e4ece6;
-  --accent-text: #2d4c3e;
-  --vermilion: #c84b31;
-  --vermilion-soft: rgba(200, 75, 49, 0.11);
-  --ochre: #d49b38;
+  --bg: #fafbfd;
+  --surface: #f2f4f8;
+  --surface-2: #e8ebf2;
+  --ink: #111318;
+  --ink-2: #525866;
+  --muted: #8b92a2;
+  --line: rgba(17, 19, 24, 0.07);
+  --accent: #111318;
+  --accent-ink: #ffffff;
+  --accent-soft: #eef0f5;
+  --accent-text: #111318;
   --pad: 18px;
   --card-pad: 16px;
-  --section-gap: 15px;
-  --radius: 14px;
-  --radius-btn: 10px;
-  --radius-chip: 6px;
-  --radius-input: 10px;
-  --card-border: 1px solid rgba(30, 28, 24, 0.13);
-  --line-style: dashed;
-  --font: 'Georgia', 'Songti SC', 'STSong', -apple-system, 'PingFang SC', serif;
-  --font-heading: 'Georgia', 'Songti SC', 'STSong', -apple-system, 'PingFang SC', serif;
-  --font-display: 'Georgia', 'Songti SC', 'STSong', serif;
+  --section-gap: 14px;
+  --radius: 24px;
+  --radius-btn: 999px;
+  --radius-chip: 999px;
+  --radius-input: 16px;
+  --card-border: 1px solid rgba(17, 19, 24, 0.06);
+  --line-style: solid;
+  --font: -apple-system, 'SF Pro Text', 'PingFang SC', sans-serif;
+  --font-heading: -apple-system, 'SF Pro Display', 'PingFang SC', sans-serif;
+  --font-display: -apple-system, 'SF Pro Display', 'PingFang SC', sans-serif;
   --font-sans: -apple-system, 'SF Pro Text', 'PingFang SC', sans-serif;
-  --heading-weight: 700;
-  --display-weight: 800;
+  --heading-weight: 650;
+  --display-weight: 750;
   --title-size: 24px;
-  --heading-size: 16px;
-  --shadow: 0 6px 18px -10px rgba(38, 32, 20, 0.18), 0 1px 0 rgba(30, 28, 24, 0.06);
-  --shadow-lg: 0 16px 34px -14px rgba(38, 32, 20, 0.26);
+  --heading-size: 15.5px;
+  --shadow: 0 12px 28px -14px rgba(15, 22, 36, 0.14);
+  --shadow-lg: 0 20px 44px -16px rgba(15, 22, 36, 0.22);
 }
 
 .screen {
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(rgba(30, 28, 24, 0.035) 1px, transparent 0),
-    linear-gradient(180deg, rgba(255, 253, 246, 0.5) 0%, rgba(237, 230, 211, 0.35) 100%);
-  background-size: 14px 14px, 100% 100%;
-  font-family: var(--font-sans);
+  background: radial-gradient(120% 60% at 50% 0%, #ffffff 0%, #f6f7fb 100%);
 }
 
-.zine-kicker {
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+/* Search & segmented capsule header */
+.fp-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: #eff1f6;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: inset 0 1px 2px rgba(15, 20, 30, 0.05);
+  font-size: 12.5px;
   color: var(--muted);
 }
 
-.zine-serif {
-  font-family: 'Georgia', 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+/* Translucent Frosted Sleeve / Pocket */
+.pocket-stage {
+  position: relative;
+  padding-top: 26px;
+  cursor: pointer;
+  transition: transform 0.35s var(--spring);
+}
+.pocket-stage:active { transform: scale(0.97); }
+
+.pocket-back {
+  position: absolute;
+  inset: 14px 4px 4px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #e7eaf1 0%, #dcdfe8 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
-.ink-seal {
+.peek-card {
+  position: absolute;
+  top: 2px;
+  border-radius: 13px;
+  padding: 7px 9px;
+  font-size: 9.5px;
+  font-weight: 750;
+  color: rgba(17, 19, 24, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 6px 14px -4px rgba(15, 20, 32, 0.14);
+  transition: transform 0.38s var(--spring);
+}
+.peek-card.is-amber { background: linear-gradient(145deg, #fbe293 0%, #f5cb6c 100%); }
+.peek-card.is-white { background: #ffffff; }
+.peek-card.is-mint  { background: linear-gradient(145deg, #d2f4e2 0%, #b3e8cc 100%); }
+.peek-card.is-coral { background: linear-gradient(145deg, #ffd2c9 0%, #f9b4a7 100%); }
+.peek-card.is-sky   { background: linear-gradient(145deg, #d7e9ff 0%, #bcd8ff 100%); }
+.peek-card.is-lilac { background: linear-gradient(145deg, #eadbff 0%, #d7c0ff 100%); }
+
+.pocket-front {
+  position: relative;
+  z-index: 3;
+  border-radius: 22px;
+  padding: 14px 15px;
+  background: linear-gradient(180deg, rgba(250, 251, 254, 0.72) 0%, rgba(235, 238, 245, 0.86) 100%);
+  backdrop-filter: blur(15px) saturate(155%);
+  -webkit-backdrop-filter: blur(15px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 14px 28px -14px rgba(15, 22, 36, 0.2),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.pocket-front.is-warm {
+  background: linear-gradient(180deg, rgba(252, 244, 216, 0.68) 0%, rgba(242, 228, 188, 0.84) 100%);
+}
+
+/* Die-cut glossy sticker with thick white border */
+.die-sticker {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+  border: 3px solid #ffffff;
+  box-shadow: 0 7px 15px -4px rgba(15, 20, 32, 0.24);
+  transform: rotate(-7deg);
+  flex: none;
+}
+.die-sticker.is-round { border-radius: 999px; }
+
+.cnt-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 8px;
-  border: 1.5px solid var(--vermilion);
-  border-radius: 4px;
-  color: var(--vermilion);
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  transform: rotate(-3deg);
-  background: rgba(200, 75, 49, 0.05);
-  box-shadow: inset 0 0 0 1px rgba(200, 75, 49, 0.18);
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(17, 19, 24, 0.07);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
 
-.index-tabs {
-  display: flex;
-  gap: 6px;
-  border-bottom: 1.5px solid var(--ink);
-  padding-bottom: 0;
+/* Asymmetric Bento Pocket Row (Tall left sleeve + 2 stacked mini sleeves on right) */
+.bento-pockets {
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  gap: 12px;
+  align-items: stretch;
 }
-.index-tab {
-  padding: 6px 11px 7px;
-  border-radius: 8px 8px 0 0;
-  border: 1px solid rgba(30, 28, 24, 0.16);
-  border-bottom: none;
-  background: var(--surface-2);
-  font-size: 11.5px;
-  font-weight: 600;
+
+/* Mini frosted thumb for timeline list */
+.mini-pocket {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  padding-top: 8px;
+}
+.mini-pocket-slip {
+  position: absolute;
+  top: 2px;
+  left: 7px;
+  right: 7px;
+  height: 26px;
+  border-radius: 6px;
+  transform: rotate(-6deg);
+}
+.mini-pocket-front {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 36px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(248, 249, 252, 0.78), rgba(232, 236, 243, 0.9));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid #fff;
+  box-shadow: 0 6px 12px -6px rgba(15, 20, 30, 0.2);
+}
+
+/* Centered Single-Piece Liquid Glass Floating Dock */
+.liquid-dock-wrap {
+  position: sticky;
+  bottom: 14px;
+  z-index: 30;
+  padding: 0 18px;
+  margin-top: auto;
+  pointer-events: none;
+}
+.liquid-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 16px 34px -10px rgba(15, 22, 36, 0.22),
+    inset 0 1px 0 #ffffff;
+}
+.paper-tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
   color: var(--ink-2);
   cursor: pointer;
 }
-.index-tab.is-active {
-  background: var(--ink);
-  color: var(--surface);
-  border-color: var(--ink);
-}
-
-/* Specimen mount card with translucent Japanese washi tape */
-.specimen-sheet {
-  position: relative;
-  background: var(--surface);
-  border: 1px solid rgba(30, 28, 24, 0.15);
-  border-radius: 6px;
-  padding: 16px;
-  box-shadow: 0 10px 24px -14px rgba(36, 30, 18, 0.28), 3px 4px 0 var(--surface-2);
-}
-
-.washi-tape {
-  position: absolute;
-  top: -8px;
-  left: 50%;
-  width: 78px;
-  height: 18px;
-  transform: translateX(-50%) rotate(-2.2deg);
-  background: repeating-linear-gradient(
-    -45deg,
-    rgba(212, 155, 56, 0.36),
-    rgba(212, 155, 56, 0.36) 5px,
-    rgba(235, 210, 150, 0.46) 5px,
-    rgba(235, 210, 150, 0.46) 10px
-  );
-  border-left: 1.5px dotted rgba(30, 28, 24, 0.18);
-  border-right: 1.5px dotted rgba(30, 28, 24, 0.18);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.07);
-  z-index: 3;
-}
-.washi-tape.is-moss {
-  background: rgba(45, 76, 62, 0.24);
-  transform: translateX(-50%) rotate(2deg);
-}
-
-.pressed-frame {
-  position: relative;
-  background: linear-gradient(180deg, #f5f0e2 0%, #ebe3ce 100%);
-  border: 1px solid rgba(30, 28, 24, 0.12);
-  border-radius: 4px;
-  padding: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-/* Perforated postage / tear-off ticket card */
-.stamp-card {
-  position: relative;
-  background: var(--surface);
-  border: 1px solid rgba(30, 28, 24, 0.15);
-  border-radius: 8px;
-  padding: 13px 15px;
-  box-shadow: 0 4px 12px -6px rgba(36, 30, 18, 0.16);
-}
-.perf-divider {
-  border-top: 1.5px dashed rgba(30, 28, 24, 0.2);
-  margin: 10px 0;
-}
-
-.binder-holes {
-  display: flex;
-  justify-content: space-around;
-  padding: 4px 20px 8px;
-}
-.binder-holes i {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--bg);
-  border: 1.5px solid rgba(30, 28, 24, 0.22);
-  box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.14);
-}
-
-/* 35mm Archival Contact Strip */
-.film-strip {
-  background: #201e1a;
-  color: #f4efe3;
-  border-radius: 8px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.film-sprockets {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 2px;
-}
-.film-sprockets i {
-  width: 9px;
-  height: 5px;
-  border-radius: 1.5px;
-  background: rgba(247, 243, 232, 0.26);
-}
-
-/* Stitched Cotton Paper Bottom Bar */
-.paper-tabbar {
-  margin-top: auto;
-  background: var(--surface);
-  border-top: 1.5px solid rgba(30, 28, 24, 0.16);
-  box-shadow: 0 -6px 20px -12px rgba(30, 28, 24, 0.16);
-  padding: 8px 12px 22px;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-.paper-tab {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 5px 4px;
-  border-radius: 8px;
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.paper-tab .icon { width: 19px; height: 19px; }
+.paper-tab .icon { width: 16px; height: 16px; }
 .paper-tab.is-active {
+  background: #ffffff;
   color: var(--ink);
-  background: var(--surface-2);
-  font-weight: 700;
+  box-shadow: 0 4px 12px -3px rgba(15, 20, 30, 0.12);
 }
-.paper-tab.is-active::after {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--vermilion);
-  position: absolute;
-  top: 4px;
-  right: 18px;
+.liquid-add-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-shadow: 0 6px 14px -4px rgba(17, 19, 24, 0.35);
 }
 
 /* Generic skin tokens */
 :root {
-  --tabbar-bg: #fcfaf3;
-  --tab-active: #2d4c3e;
-  --chip-bg: #ede6d3;
-  --chip-active-bg: #1e1c18;
-  --chip-active-ink: #fcfaf3;
-  --tag-bg: rgba(200, 75, 49, 0.12);
-  --tag-ink: #c84b31;
-  --cart-bg: #2d4c3e;
-  --cart-ink: #fcfaf3;
+  --tabbar-bg: rgba(255, 255, 255, 0.76);
+  --tab-active: #111318;
+  --chip-bg: #eff1f6;
+  --chip-active-bg: #111318;
+  --chip-active-ink: #ffffff;
+  --tag-bg: #fbe293;
+  --tag-ink: #1b1914;
+  --cart-bg: #111318;
+  --cart-ink: #ffffff;
 }
 .card, .panel {
-  background: var(--surface);
-  border: 1px solid rgba(30, 28, 24, 0.14);
-  box-shadow: 2px 3px 0 var(--surface-2);
-}
-.btn-primary {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-radius: 8px;
-  box-shadow: 0 4px 0 #1b3127;
+  background: linear-gradient(180deg, rgba(249, 250, 253, 0.86), rgba(238, 241, 247, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 12px 24px -14px rgba(15, 20, 30, 0.16), inset 0 1px 0 #fff;
 }

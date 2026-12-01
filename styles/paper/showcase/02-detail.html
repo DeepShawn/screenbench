@@ -1,69 +1,59 @@
-<!-- title: 压花详情页 -->
+<!-- title: 拆封摊开页 -->
 <header class="appbar" style="background:transparent">
-  <div class="appbar-left"><button class="icon-btn"><i data-icon="chevron-left"></i></button></div>
-  <div class="appbar-title zine-serif" style="font-weight:800">档案页 · No.042</div>
-  <div class="appbar-right"><button class="icon-btn"><i data-icon="bookmark"></i></button></div>
+  <div class="appbar-left"><button class="icon-btn" style="background:#eff1f6"><i data-icon="chevron-left"></i></button></div>
+  <div class="appbar-title">春日海报视觉参考</div>
+  <div class="appbar-right"><button class="icon-btn" style="background:#eff1f6"><i data-icon="share"></i></button></div>
 </header>
 
-<main class="page" style="gap:14px;padding-bottom:16px">
-  <section class="specimen-sheet" style="padding-top:8px">
-    <div class="binder-holes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="pressed-frame" style="flex-direction:column;align-items:center;padding:18px 14px">
-      <svg width="168" height="118" viewBox="0 0 168 118" fill="none" aria-label="植物叶片解剖手绘">
-        <path d="M84 108C84 84 84 68 84 52" stroke="#5C4428" stroke-width="2.6" stroke-linecap="round"/>
-        <path d="M84 56C50 54 26 36 30 14C41 18 53 16 62 8C69 17 78 24 84 33C90 24 99 17 106 8C115 16 127 18 138 14C142 36 118 54 84 56Z" fill="#DDA83F" stroke="#7A531D" stroke-width="1.6"/>
-        <path d="M84 54L52 22M84 54L68 16M84 54L100 16M84 54L116 22" stroke="#7A531D" stroke-width="1" stroke-opacity=".5"/>
-        <rect x="64" y="72" width="40" height="10" rx="1.5" transform="rotate(-4 64 72)" fill="#EFE3C2" stroke="#8A795D" stroke-width=".8"/>
-        <text x="12" y="106" fill="#6E6658" font-family="monospace" font-size="9">GINKGO BILOBA · 1:1.2</text>
-      </svg>
-      <div class="spread" style="width:100%;margin-top:8px">
-        <span class="zine-kicker">PRESSED 14 DAYS · COTTON 300GSM</span>
-        <span class="ink-seal">馆藏级</span>
+<main class="page" style="gap:16px;padding-bottom:14px">
+  <!-- Fanned Two-Card Spread Unpacked from Sleeve -->
+  <div style="position:relative;height:296px;padding-top:8px">
+    <!-- Back tilted card -->
+    <div style="position:absolute;right:6px;top:18px;width:72%;background:linear-gradient(145deg,#d6f5e5,#b7ebd0);border:2px solid #fff;border-radius:20px;padding:14px;transform:rotate(5.5deg);box-shadow:0 16px 32px -14px rgba(15,22,36,.2)">
+      <div class="spread"><span style="font-size:10px;font-weight:800;opacity:.6">CARD 02 · MOTION</span><span class="cnt-pill" style="background:rgba(255,255,255,.7)">60fps</span></div>
+      <div style="height:110px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#14532d">cubic-bezier(.34, 1.56, .64, 1)</div>
+    </div>
+
+    <!-- Front main card with die-cut sticker -->
+    <article style="position:relative;z-index:2;width:82%;background:linear-gradient(155deg,#fce49c 0%,#f6cd68 100%);border:2.5px solid #fff;border-radius:22px;padding:16px;transform:rotate(-2.5deg);box-shadow:0 22px 42px -16px rgba(15,22,36,.28)">
+      <div class="spread">
+        <span style="font-size:10.5px;font-weight:800;letter-spacing:.06em;opacity:.65">CARD 01 · PALETTE</span>
+        <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.65)">已置顶</span>
       </div>
-    </div>
+      <h2 style="font-size:20px;font-weight:800;margin-top:8px;color:#171612">暖奶油与磨砂银对比色</h2>
+      <p style="font-size:12px;color:rgba(23,22,18,.72);margin-top:4px;line-height:1.5">高明度半透明前景配合高饱和探出内页，让工具界面兼具松弛感与秩序感。</p>
 
-    <div style="margin-top:12px" class="stack" style="--gap:6px">
-      <h2 class="zine-serif" style="font-size:20px;font-weight:800;color:var(--ink)">晚秋银杏扇叶（京都东山株）</h2>
-      <p style="font-size:12.5px;line-height:1.65;color:var(--ink-2)">叶缘呈天然二裂波状，霜降后叶绿素褪尽呈温暖赭金。采用无酸棉浆纸三层换纸吸潮，完整保留叶脉纤维凹凸触感。</p>
-    </div>
+      <div class="grid-4" style="gap:7px;margin-top:14px">
+        <div style="height:36px;border-radius:9px;background:#FAFBFD;border:1.5px solid #fff"></div>
+        <div style="height:36px;border-radius:9px;background:#E8EBF2;border:1.5px solid #fff"></div>
+        <div style="height:36px;border-radius:9px;background:#F6CD68;border:1.5px solid #fff"></div>
+        <div style="height:36px;border-radius:9px;background:#111318;border:1.5px solid #fff"></div>
+      </div>
 
-    <div class="perf-divider"></div>
+      <div class="spread" style="margin-top:14px;align-items:flex-end">
+        <span style="font-family:ui-monospace,monospace;font-size:10.5px;opacity:.65">SAVED · 14:20 PM</span>
+        <div class="die-sticker" style="background:#111318;transform:rotate(6deg)">★</div>
+      </div>
+    </article>
+  </div>
 
-    <div class="grid-3" style="text-align:center">
-      <div><div class="zine-kicker">采集气压</div><b style="font-size:14px;color:var(--ink)">1016 hPa</b></div>
-      <div><div class="zine-kicker">环境湿度</div><b style="font-size:14px;color:var(--ink)">62% RH</b></div>
-      <div><div class="zine-kicker">纸张克重</div><b style="font-size:14px;color:var(--ink)">300g 棉浆</b></div>
-    </div>
-  </section>
-
-  <!-- Natural Pigment Swatches Extracted from Specimen -->
-  <div class="stamp-card stack" style="--gap:10px">
+  <!-- Frosted Inspector Metadata Card -->
+  <div class="pocket-front" style="gap:10px">
     <div class="spread">
-      <b style="font-size:13px;color:var(--ink)">标本矿物色卡提取</b>
-      <span class="zine-kicker">4 PIGMENTS</span>
+      <b style="font-size:14px">袋内全部卡片（1 / 9）</b>
+      <span style="font-size:11.5px;color:var(--muted)">左右滑动切卡</span>
     </div>
-    <div class="grid-4" style="gap:8px">
-      <div class="stack" style="--gap:4px;align-items:center">
-        <span style="width:100%;height:28px;border-radius:5px;background:#DDA83F;border:1px solid rgba(0,0,0,.1)"></span>
-        <span class="zine-kicker">#DDA83F</span>
-      </div>
-      <div class="stack" style="--gap:4px;align-items:center">
-        <span style="width:100%;height:28px;border-radius:5px;background:#8C6223;border:1px solid rgba(0,0,0,.1)"></span>
-        <span class="zine-kicker">#8C6223</span>
-      </div>
-      <div class="stack" style="--gap:4px;align-items:center">
-        <span style="width:100%;height:28px;border-radius:5px;background:#2D4C3E;border:1px solid rgba(0,0,0,.1)"></span>
-        <span class="zine-kicker">#2D4C3E</span>
-      </div>
-      <div class="stack" style="--gap:4px;align-items:center">
-        <span style="width:100%;height:28px;border-radius:5px;background:#C84B31;border:1px solid rgba(0,0,0,.1)"></span>
-        <span class="zine-kicker">#C84B31</span>
-      </div>
+    <div class="row" style="gap:7px;flex-wrap:wrap">
+      <span class="chip is-active" style="height:28px;font-size:11.5px">配色方案</span>
+      <span class="chip" style="height:28px;font-size:11.5px">圆角 22px</span>
+      <span class="chip" style="height:28px;font-size:11.5px">毛玻璃折射</span>
     </div>
   </div>
 
-  <div class="row" style="gap:10px">
-    <button class="btn" style="flex:1;background:var(--surface-2);color:var(--ink);border:1px solid var(--line)">加盖私印</button>
-    <button class="btn btn-primary" style="flex:1.4">导出活版手账卡 →</button>
+  <!-- Horizontal Liquid Action Strip -->
+  <div class="liquid-bar" style="padding:6px 8px">
+    <button class="paper-tab is-active"><i data-icon="edit"></i><span>批注</span></button>
+    <button class="paper-tab"><i data-icon="tag"></i><span>换贴纸</span></button>
+    <button class="paper-tab"><i data-icon="bookmark"></i><span>移出袋</span></button>
   </div>
 </main>

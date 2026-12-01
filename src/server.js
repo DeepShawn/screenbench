@@ -420,7 +420,7 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
           styles: listStyles().map((s) => {
             if (s.previewImg) return s;
             const fp = path.join(ROOT, 'previews-free', `${s.id}.webp`);
-            return fs.existsSync(fp) ? { ...s, previewImg: `/free-previews/${encodeURIComponent(s.id)}.webp?v=3` } : s;
+            return fs.existsSync(fp) ? { ...s, previewImg: `/free-previews/${encodeURIComponent(s.id)}.webp?v=4` } : s;
           }),
           screens: project.screens(),
           components: project.listComponents(),

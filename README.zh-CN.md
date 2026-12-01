@@ -40,8 +40,8 @@
 | 雾蓝寻光 Waylight | 彩色便当盒 Bento | 触觉街机 Gamify | 黑金航旅 Crystal |
 | :---: | :---: | :---: | :---: |
 | <img src="https://screenbench.dev/free-previews/waylight.webp?v=2" width="200" alt="雾蓝寻光" /> | <img src="https://screenbench.dev/free-previews/bento.webp?v=2" width="200" alt="彩色便当盒" /> | <img src="https://screenbench.dev/free-previews/gamify.webp?v=2" width="200" alt="触觉街机" /> | <img src="https://screenbench.dev/free-previews/crystal.webp?v=2" width="200" alt="黑金航旅" /> |
-| **柔光治愈 Calm** | **纯净画廊 Hera** | **纸本标本 Paper** | **露营社群 LimeClub** |
-| <img src="https://screenbench.dev/free-previews/calm.webp?v=3" width="200" alt="柔光治愈" /> | <img src="https://screenbench.dev/free-previews/hera.webp?v=3" width="200" alt="纯净画廊" /> | <img src="https://screenbench.dev/free-previews/paper.webp?v=3" width="200" alt="纸本标本" /> | <img src="https://screenbench.dev/free-previews/limeclub.webp?v=3" width="200" alt="露营社群" /> |
+| **柔光治愈 Calm** | **纯净画廊 Hera** | **磨砂收纳 Paper** | **露营社群 LimeClub** |
+| <img src="https://screenbench.dev/free-previews/calm.webp?v=4" width="200" alt="柔光治愈" /> | <img src="https://screenbench.dev/free-previews/hera.webp?v=4" width="200" alt="纯净画廊" /> | <img src="https://screenbench.dev/free-previews/paper.webp?v=4" width="200" alt="磨砂收纳" /> | <img src="https://screenbench.dev/free-previews/limeclub.webp?v=4" width="200" alt="露营社群" /> |
 
 ---
 

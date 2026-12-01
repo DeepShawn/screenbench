@@ -1,99 +1,126 @@
-<!-- title: 标本志首页 -->
-<header class="appbar" style="background:transparent;justify-content:space-between;padding:6px var(--pad) 0">
-  <div class="stack" style="--gap:2px">
-    <span class="zine-kicker">VOL. 14 · FIELD HERBARIUM</span>
-    <h1 class="zine-serif" style="font-size:24px;font-weight:800;color:var(--ink);letter-spacing:-.01em">山野风物手账</h1>
+<!-- title: 灵感插袋匣 -->
+<header class="appbar" style="background:transparent;justify-content:space-between;padding:6px var(--pad) 2px">
+  <div class="stack" style="--gap:1px">
+    <span style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.04em">CLIPPING BOX</span>
+    <h1 class="t-title" style="font-size:25px;font-weight:800;letter-spacing:-.02em">灵感插袋</h1>
   </div>
-  <span class="ink-seal">秋采 · 贰陆</span>
+  <div class="row" style="gap:8px">
+    <span class="cnt-pill" style="height:28px;padding:0 11px;font-size:12px">共 28 枚</span>
+    <button class="icon-btn" style="background:#eff1f6;width:34px;height:34px"><i data-icon="sliders"></i></button>
+  </div>
 </header>
 
-<main class="page" style="gap:14px;padding-bottom:14px">
-  <div class="index-tabs">
-    <button class="index-tab is-active">植物标本</button>
-    <button class="index-tab">咖啡风味</button>
-    <button class="index-tab">器物拓片</button>
-    <button class="index-tab">胶片显影</button>
+<main class="page" style="gap:14px;padding-bottom:10px">
+  <div class="fp-search">
+    <i data-icon="search" style="width:15px;height:15px"></i>
+    <span>搜索色卡、排版截图、贴纸标签…</span>
   </div>
 
-  <!-- Featured Washi-Taped Botanical Specimen Card -->
-  <article class="specimen-sheet">
-    <span class="washi-tape"></span>
-    <div class="spread" style="margin-bottom:10px">
-      <span class="zine-kicker">SPECIMEN NO. 042 · KYOTO</span>
-      <span style="font-size:11px;font-weight:700;color:var(--accent)">干燥度 94%</span>
-    </div>
+  <!-- 1. Hero Full-Width Horizontal Frosted Tray (3 Fanned Peeking Cards) -->
+  <section class="pocket-stage" style="padding-top:30px">
+    <div class="pocket-back" style="top:16px"></div>
+    <div class="peek-card is-mint" style="left:18px;width:34%;height:68px;transform:rotate(-7deg)">#B3E8CC · 薄荷色板</div>
+    <div class="peek-card is-white" style="left:34%;width:34%;height:72px;top:0;transform:rotate(1.5deg)">Aa · 圆体字重对比</div>
+    <div class="peek-card is-amber" style="right:18px;width:34%;height:68px;transform:rotate(7deg)">Spring 0.38s</div>
 
-    <div class="pressed-frame">
-      <div class="stack" style="--gap:6px;max-width:58%">
-        <h2 class="zine-serif" style="font-size:18px;font-weight:800;line-height:1.25;color:var(--ink)">银杏叶与溪谷铁线蕨</h2>
-        <p style="font-size:11.5px;line-height:1.5;color:var(--ink-2)">拾于哲学之道北段石阶，夹入 300g 纯棉吸水纸自然压制十四日。</p>
-        <div class="row" style="gap:6px;margin-top:2px">
-          <span class="chip" style="height:22px;padding:0 8px;font-size:10px">海拔 118m</span>
-          <span class="chip" style="height:22px;padding:0 8px;font-size:10px">阴干</span>
+    <div class="pocket-front is-warm" style="min-height:114px">
+      <div class="spread" style="align-items:flex-start">
+        <div class="stack" style="--gap:3px">
+          <span style="font-size:10.5px;font-weight:750;color:rgba(17,19,24,.48);letter-spacing:.06em">PINNED TRAY · 置顶合集</span>
+          <b style="font-size:17px;font-weight:800;color:var(--ink)">春日海报视觉参考</b>
+        </div>
+        <div class="die-sticker" style="background:linear-gradient(135deg,#18191d,#3a3f4b)">✦</div>
+      </div>
+      <div class="spread" style="margin-top:12px">
+        <div class="row" style="gap:6px">
+          <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.72);font-weight:650">色卡 × 4</span>
+          <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.72);font-weight:650">动效 × 5</span>
+        </div>
+        <span class="cnt-pill" style="background:rgba(255,255,255,.8)">9</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Asymmetric Bento Pockets (Left Tall Sleeve + Right 2 Stacked Compact Sleeves) -->
+  <div class="bento-pockets">
+    <!-- Left Tall Frosted Sleeve -->
+    <div class="pocket-stage" style="display:flex;flex-direction:column;padding-top:28px">
+      <div class="pocket-back"></div>
+      <div class="peek-card is-coral" style="left:14px;width:58%;height:78px;transform:rotate(-8deg)">35mm 胶片</div>
+      <div class="peek-card is-sky" style="right:12px;width:54%;height:74px;top:6px;transform:rotate(6deg)">街拍构图</div>
+      <div class="pocket-front" style="flex:1;min-height:198px">
+        <div class="spread">
+          <span style="font-size:10px;font-weight:750;color:var(--muted);letter-spacing:.06em">PHOTO</span>
+          <span class="cnt-pill">11</span>
+        </div>
+        <div style="margin:auto 0 8px;display:flex;justify-content:flex-end">
+          <div class="die-sticker is-round" style="width:44px;height:44px;background:linear-gradient(135deg,#ff6a5b,#ff9f68);transform:rotate(8deg)">
+            <i data-icon="camera" style="width:19px;height:19px"></i>
+          </div>
+        </div>
+        <div class="stack" style="--gap:2px">
+          <b style="font-size:15px;color:var(--ink)">胶片街拍小样</b>
+          <span style="font-size:11px;color:var(--muted)">昨日新增 3 张</span>
         </div>
       </div>
-      <!-- Original SVG Pressed Ginkgo Leaf Specimen -->
-      <svg width="96" height="104" viewBox="0 0 96 104" fill="none" aria-label="银杏压花标本">
-        <rect x="4" y="4" width="88" height="96" rx="3" fill="#FAF6EA" stroke="#1E1C18" stroke-opacity=".16" stroke-dasharray="3 2"/>
-        <path d="M48 88C48 70 49 56 48 44" stroke="#6E5233" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M48 46C30 45 16 33 18 19C24 21 31 20 36 15C40 20 45 24 48 29C51 24 56 20 60 15C65 20 72 21 78 19C80 33 66 45 48 46Z" fill="#D9A441" fill-opacity=".88" stroke="#8C6223" stroke-width="1.4"/>
-        <path d="M48 45L31 24M48 45L40 21M48 45L56 21M48 45L65 24" stroke="#8C6223" stroke-width=".9" stroke-opacity=".55"/>
-        <path d="M32 72C39 66 56 64 66 70" stroke="#2D4C3E" stroke-width="1.5" stroke-linecap="round"/>
-        <circle cx="38" cy="68" r="3.2" fill="#2D4C3E" fill-opacity=".82"/>
-        <circle cx="49" cy="66" r="3.5" fill="#2D4C3E" fill-opacity=".82"/>
-        <circle cx="60" cy="68" r="3" fill="#2D4C3E" fill-opacity=".82"/>
-        <rect x="34" y="54" width="28" height="7" transform="rotate(-8 34 54)" fill="#E6D3A3" fill-opacity=".85"/>
-      </svg>
     </div>
 
-    <div class="perf-divider"></div>
-    <div class="spread" style="font-size:11px;color:var(--muted)">
-      <span class="t-num">35.0268° N, 135.7942° E</span>
-      <span style="color:var(--vermilion);font-weight:700">已盖章归档 →</span>
-    </div>
-  </article>
-
-  <!-- Two Archival Stamp Dossiers -->
-  <div class="grid-2" style="gap:10px">
-    <div class="stamp-card stack" style="--gap:6px">
-      <div class="spread">
-        <span class="zine-kicker">#039 · BEAN</span>
-        <span style="width:9px;height:9px;border-radius:50%;background:#8C4A27"></span>
+    <!-- Right Stacked 2 Mini Frosted Sleeves -->
+    <div class="stack" style="--gap:12px">
+      <div class="pocket-stage" style="padding-top:26px">
+        <div class="pocket-back" style="inset:13px 4px 4px"></div>
+        <div class="peek-card is-sky" style="left:14px;width:52%;height:48px;transform:rotate(-5deg)">UI 卡片</div>
+        <div class="peek-card is-lilac" style="right:14px;width:48%;height:46px;top:3px;transform:rotate(6deg)">微交互</div>
+        <div class="pocket-front" style="min-height:90px;padding:11px 13px">
+          <div class="spread">
+            <b style="font-size:13.5px;color:var(--ink)">组件碎片</b>
+            <span class="cnt-pill">5</span>
+          </div>
+          <div class="spread" style="align-items:flex-end;margin-top:8px">
+            <span style="font-size:10.5px;color:var(--muted)">含 SVG 源码</span>
+            <div class="die-sticker" style="width:31px;height:31px;border-radius:10px;background:#2563eb;font-size:11px">⌘</div>
+          </div>
+        </div>
       </div>
-      <b class="zine-serif" style="font-size:14.5px;color:var(--ink)">保山日晒铁皮卡</b>
-      <span style="font-size:11px;color:var(--ink-2)">发酵木槿花 · 熟李子甜感</span>
-      <div class="perf-divider" style="margin:4px 0"></div>
-      <span class="zine-kicker" style="color:var(--accent)">92 PTS · 浅中烘</span>
-    </div>
 
-    <div class="stamp-card stack" style="--gap:6px">
-      <div class="spread">
-        <span class="zine-kicker">#041 · MOSS</span>
-        <span style="width:9px;height:9px;border-radius:50%;background:#2D4C3E"></span>
+      <div class="pocket-stage" style="padding-top:26px">
+        <div class="pocket-back" style="inset:13px 4px 4px"></div>
+        <div class="peek-card is-amber" style="left:14px;width:55%;height:48px;transform:rotate(-6deg)">手冲豆单</div>
+        <div class="peek-card is-mint" style="right:12px;width:46%;height:46px;top:3px;transform:rotate(5deg)">93°C</div>
+        <div class="pocket-front is-warm" style="min-height:90px;padding:11px 13px">
+          <div class="spread">
+            <b style="font-size:13.5px;color:var(--ink)">探店风味签</b>
+            <span class="cnt-pill" style="background:rgba(255,255,255,.78)">3</span>
+          </div>
+          <div class="spread" style="align-items:flex-end;margin-top:8px">
+            <span style="font-size:10.5px;color:var(--ink-2)">烘焙度记录</span>
+            <div class="die-sticker is-round" style="width:31px;height:31px;background:#10b981"><i data-icon="cup" style="width:15px;height:15px"></i></div>
+          </div>
+        </div>
       </div>
-      <b class="zine-serif" style="font-size:14.5px;color:var(--ink)">天目山石生白发藓</b>
-      <span style="font-size:11px;color:var(--ink-2)">腐殖岩面拓印 · 雾气林带</span>
-      <div class="perf-divider" style="margin:4px 0"></div>
-      <span class="zine-kicker" style="color:var(--vermilion)">压制第 6 天</span>
     </div>
   </div>
 
-  <!-- Quick Field Log Strip -->
-  <div class="stamp-card row" style="gap:12px;background:var(--surface-2)">
-    <div style="width:36px;height:36px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;flex:none">
-      <i data-icon="camera"></i>
+  <!-- 3. Recent Clipping Strip -->
+  <div class="pocket-front" style="flex-direction:row;align-items:center;gap:11px;padding:10px 13px;border-radius:18px">
+    <div class="mini-pocket" style="width:36px;height:36px;padding-top:6px">
+      <div class="mini-pocket-slip" style="background:#fbe293;height:20px;left:5px;right:5px"></div>
+      <div class="mini-pocket-front" style="height:28px;border-radius:9px"></div>
     </div>
-    <div class="grow stack" style="--gap:2px">
-      <b style="font-size:13px;color:var(--ink)">新建一页手账贴片</b>
-      <span style="font-size:11px;color:var(--ink-2)">拍照自动去底并生成棉纸压花边框</span>
+    <div class="grow stack" style="--gap:1px">
+      <b style="font-size:12.5px;color:var(--ink)">刚刚剪入 · 暖奶油与磨砂银色卡</b>
+      <span style="font-size:10.5px;color:var(--muted)">已自动归入「春日海报视觉参考」</span>
     </div>
-    <span class="ink-seal" style="transform:none">+ 记一页</span>
+    <i data-icon="chevron-right" style="width:16px;height:16px;color:var(--muted)"></i>
   </div>
 </main>
 
-<nav class="paper-tabbar">
-  <a class="paper-tab is-active"><i data-icon="book"></i><span>标本册</span></a>
-  <a class="paper-tab"><i data-icon="compass"></i><span>采风图</span></a>
-  <a class="paper-tab"><i data-icon="camera"></i><span>暗房</span></a>
-  <a class="paper-tab"><i data-icon="bookmark"></i><span>印谱</span></a>
-</nav>
+<!-- Unified Single-Capsule Liquid Glass Bottom Bar -->
+<div class="liquid-dock-wrap">
+  <nav class="liquid-bar">
+    <button class="paper-tab is-active"><i data-icon="grid"></i><span>插袋</span></button>
+    <button class="paper-tab"><i data-icon="list"></i><span>流览</span></button>
+    <button class="paper-tab"><i data-icon="tag"></i><span>贴纸</span></button>
+    <button class="liquid-add-btn" aria-label="新建剪藏"><i data-icon="plus" style="width:18px;height:18px"></i></button>
+  </nav>
+</div>
