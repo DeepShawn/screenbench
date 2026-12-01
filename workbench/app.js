@@ -836,6 +836,14 @@ async function copyStylePrompt(styleId, screenName = '') {
     openProModal(st.name);
     return;
   }
+  if (
+    !requireSignInForCopy({
+      label: en ? (st?.en || st?.name || styleId) : (st?.name || styleId),
+      pending: { kind: 'style', styleId, screenName },
+    })
+  ) {
+    return;
+  }
   let data = null;
   if (window.__APPBENCH_STATIC__ && st?.tier === 'pro') {
     if (!authAccessToken) {
@@ -1365,6 +1373,14 @@ $('#mgrid').addEventListener('click', async (e) => {
   if (act === 'apply') {
     if (window.__APPBENCH_STATIC__) {
       if (m.tier === 'pro' && !proUnlocked) return openProModal(m.name);
+      if (
+        !requireSignInForCopy({
+          label: abLang === 'en' ? (m.en || m.name) : m.name,
+          pending: { kind: 'motion', motionId: m.id, act: 'apply' },
+        })
+      ) {
+        return;
+      }
       openMcpGuideModal({
         titleZh: `在本地项目中使用「${m.name}」动效`,
         titleEn: `Use "${m.en || m.name}" in Your Local Project`,
@@ -1393,6 +1409,14 @@ $('#mgrid').addEventListener('click', async (e) => {
   }
   if (m.tier === 'pro' && !proUnlocked) {
     openProModal(abLang === 'en' ? m.en : m.name);
+    return;
+  }
+  if (
+    !requireSignInForCopy({
+      label: abLang === 'en' ? (m.en || m.name) : m.name,
+      pending: { kind: 'motion', motionId: m.id, act },
+    })
+  ) {
     return;
   }
   if (window.__APPBENCH_STATIC__ && m.tier === 'pro' && !m.code) {
@@ -2261,7 +2285,7 @@ function setAuthMsg(text, tone = '') {
   el.className = `auth-msg${tone ? ' is-' + tone : ''}`;
 }
 
-function openAuthModal() {
+function openAuthModal({ titleZh = '', titleEn = '', subZh = '', subEn = '' } = {}) {
   if (!IS_PUBLIC_DEMO) {
     // Local CLI workbench doesn't need cloud auth unless buying/fetching key
     openProModal();
@@ -2269,9 +2293,43 @@ function openAuthModal() {
   }
   const m = $('#authModal');
   if (!m) return;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const ttlEl = $('#authModalTitle');
+  if (ttlEl) {
+    ttlEl.textContent = en
+      ? (titleEn || 'Sign in to ScreenBench')
+      : (titleZh || '登录 ScreenBench');
+  }
+  const subEl = $('#authModalSub');
+  if (subEl) {
+    const subTxt = en ? subEn : subZh;
+    subEl.textContent = subTxt || '';
+    subEl.hidden = !subTxt;
+  }
   setAuthMsg('');
   m.hidden = false;
   $('#authMenu') && ($('#authMenu').hidden = true);
+}
+
+function requireSignInForCopy({ label = '', pending = null } = {}) {
+  if (!IS_PUBLIC_DEMO) return true;
+  if (currentUser && authAccessToken) return true;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  try {
+    if (pending) sessionStorage.setItem('ab-pending-copy', JSON.stringify(pending));
+    sessionStorage.setItem(
+      'ab-return-view',
+      JSON.stringify({ view, styleId: detailData?.style?.id || '' }),
+    );
+  } catch {}
+  openAuthModal({
+    titleZh: label ? `免费登录以复制「${label}」` : '免费登录以复制代码',
+    titleEn: label ? `Sign in for free to copy "${label}"` : 'Sign in for free to copy',
+    subZh: '免费注册/登录即可一键复制全部 24 套免费风格与微动效源码，并附赠 1 个云同步分享项目额度。',
+    subEn: 'Sign in for free to copy all 24 free UI systems & micro-motions (includes 1 free cloud project).',
+  });
+  toast(en ? 'Please sign in for free before copying' : '请先免费登录账号后再复制');
+  return false;
 }
 function closeAuthModal() {
   const m = $('#authModal');
@@ -2408,13 +2466,59 @@ async function syncUserProfile(session) {
   renderAuthUi();
   if (IS_PUBLIC_DEMO && view === 'project' && state) render();
   if (currentUser) {
+    closeAuthModal();
     try {
       if (sessionStorage.getItem('ab-reopen-buy') === '1') {
         sessionStorage.removeItem('ab-reopen-buy');
         if (!(currentProfile?.tier === 'pro' || proUnlocked)) openProModal();
       }
     } catch {}
+    await resumePostLoginActions();
   }
+}
+
+async function resumePostLoginActions() {
+  if (!currentUser || !state) return;
+  try {
+    const rawRet = sessionStorage.getItem('ab-return-view');
+    if (rawRet) {
+      sessionStorage.removeItem('ab-return-view');
+      const ret = JSON.parse(rawRet);
+      if (ret?.view === 'detail' && ret.styleId && state.styles?.some((s) => s.id === ret.styleId)) {
+        await openDetail(ret.styleId);
+      } else if (ret?.view === 'motion') {
+        view = 'motion';
+        render();
+      }
+    }
+    const rawPending = sessionStorage.getItem('ab-pending-copy');
+    if (rawPending) {
+      sessionStorage.removeItem('ab-pending-copy');
+      const pend = JSON.parse(rawPending);
+      const en = typeof abLang !== 'undefined' && abLang === 'en';
+      if (pend?.kind === 'style' && pend.styleId) {
+        try {
+          await copyStylePrompt(pend.styleId, pend.screenName || '');
+        } catch {
+          toast(en ? 'Signed in ✓ Click Copy again to copy prompt' : '登录成功 ✓ 现在点击复制即可获取源码');
+        }
+      } else if (pend?.kind === 'motion' && pend.motionId) {
+        if (!motions.length) motions = await (await fetch('/api/motions')).json().catch(() => []);
+        const mm = motions.find((x) => x.id === pend.motionId);
+        const payload = pend.act === 'claude' ? mm?.claude : pend.act === 'codex' ? mm?.codex : mm?.code;
+        if (payload) {
+          try {
+            await navigator.clipboard.writeText(payload);
+            toast(en ? `Signed in & copied "${mm.en}" ✓` : `登录成功，已自动复制「${mm.name}」✓`);
+          } catch {
+            toast(en ? 'Signed in ✓ Click the motion button to copy' : '登录成功 ✓ 现在点击按钮即可复制动效源码');
+          }
+        } else {
+          toast(en ? 'Signed in ✓' : '登录成功 ✓');
+        }
+      }
+    }
+  } catch {}
 }
 
 async function ensureSupabase() {
@@ -2957,6 +3061,7 @@ load().then(() => {
     render();
   }
   if (qs.get('buy') === '1' || location.hash === '#buy') openProModal();
+  resumePostLoginActions();
 });
 window.addEventListener('hashchange', () => {
   if (location.hash === '#buy') openProModal();
