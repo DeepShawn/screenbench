@@ -1,6 +1,6 @@
 {
   "name": "screenbench",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Mobile UI style library & MCP visual design workbench for AI coding agents (Claude Code, Cursor, Codex, Antigravity).",
   "type": "module",
   "license": "MIT",

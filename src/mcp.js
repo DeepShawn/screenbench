@@ -295,18 +295,30 @@ export async function startMcp({ dir, port, explicitDir = false }) {
   server.registerTool(
     'sync_cloud_project',
     {
-      title: '同步当前项目至官网云空间（Pro 专属）',
+      title: '同步当前项目至官网云空间（免费版 1 个 / Pro 版 20 个）',
       description:
-        '将当前激活项目的所有多屏页面一键同步至 ScreenBench 官网个人「项目」云空间（https://screenbench.dev/studio/），并生成可公开转发的在线多屏预览分享链接。仅限已激活 Pro 授权的用户使用。',
+        '将当前激活项目的多屏页面一键同步至 ScreenBench 官网个人「项目」云空间（https://screenbench.dev/studio/#project），并生成可免登录公开转发的在线多屏预览链接。免费注册账号支持同步 1 个项目，Pro 会员支持 20 个项目。首次使用若未绑定口令，可传入用户在官网复制的 SBSYNC-... 同步口令完成绑定并立即同步。',
+      inputSchema: {
+        sync_token: z
+          .string()
+          .optional()
+          .describe('可选：用户在 https://screenbench.dev/studio/#project 登录后复制的 SBSYNC-... 云同步口令（首次绑定时传入即可）'),
+      },
     },
-    async () => {
+    async ({ sync_token } = {}) => {
       try {
-        const out = await syncProjectToCloud(getProj());
+        const out = await syncProjectToCloud(getProj(), { syncToken: sync_token || '' });
         if (!out.ok) {
-          return text(`云端同步未完成：${out.error}\n（提示：可在 https://screenbench.dev/studio/ 解锁 Pro 并执行 screenbench activate 激活后开启云端同步。）`);
+          if (out.code === 'CLOUD_AUTH_REQUIRED') {
+            return text(
+              `尚未绑定官网云空间口令。\n` +
+                `请提示用户打开 https://screenbench.dev/studio/#project 登录账号（免费版支持同步 1 个项目，Pro 支持 20 个），点击「复制本地同步口令」把 SBSYNC-... 发给你，然后你传入 sync_token 再次调用 sync_cloud_project 即可立即完成绑定与上传！`,
+            );
+          }
+          return text(`云端同步未完成：${out.error}`);
         }
         return text(
-          `✓ 已将项目「${out.name}」（共 ${out.screenCount} 屏）同步至官网个人云空间！\n` +
+          `✓ 已将项目「${out.name}」（共 ${out.screenCount} 屏 · 云配额 ${out.usedProjects}/${out.maxProjects}）同步至官网个人云空间！\n` +
             `- 官网个人项目入口：${out.studioUrl}\n` +
             `- 在线公开分享链接：${out.shareUrl}`,
         );

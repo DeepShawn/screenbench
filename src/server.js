@@ -26,7 +26,7 @@ import { renderScreen, renderComponent } from './render.js';
 import { MOTIONS, renderMotion, motionPrompt } from './motions.js';
 import { rewriteAssetUrls } from './cdn.js';
 import { getLocalVersion, checkLatestVersion, runSelfUpdateAsync } from './updater.js';
-import { syncProjectToCloud } from './cloud-sync.js';
+import { syncProjectToCloud, saveCloudSyncCredential, getLocalCloudAuth } from './cloud-sync.js';
 
 export function lanIp() {
   for (const list of Object.values(os.networkInterfaces())) {
@@ -223,6 +223,10 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
 
     const url = new URL(req.url, `http://${hostHeader}`);
     const p = url.pathname;
+    const secSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    if (secSite === 'cross-site' && !rawOrigin.startsWith('vscode-webview://') && (p.startsWith('/api/') || p === '/events')) {
+      return send(res, 403, { error: 'Cross-site API access forbidden' });
+    }
     const isLoopback = isLoopbackAddress(req.socket?.remoteAddress || '');
 
     // 3. When `--lan` is active, non-loopback peers MUST present the one-time QR token (`?t=` or HttpOnly cookie)
@@ -248,6 +252,7 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
       '/api/self-update',
       '/api/local-activate',
       '/api/local-key',
+      '/api/cloud-auth',
       '/api/cloud-sync',
       '/api/projects',
       '/api/projects/create',
@@ -369,10 +374,19 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
         const lic = JSON.parse(fs.readFileSync(licFile, 'utf8'));
         return send(res, 200, { ok: true, licenseKey: String(lic?.licenseKey || '') });
       }
-      if (p === '/api/cloud-sync' && req.method === 'POST') {
-        await readJsonBody(req);
+      if (p === '/api/cloud-auth' && req.method === 'POST') {
+        const b = await readJsonBody(req);
         try {
-          const out = await syncProjectToCloud(project);
+          const out = saveCloudSyncCredential(b.token || '');
+          return send(res, 200, out);
+        } catch (err) {
+          return send(res, 400, { ok: false, error: err?.message || '绑定口令失败' });
+        }
+      }
+      if (p === '/api/cloud-sync' && req.method === 'POST') {
+        const b = await readJsonBody(req);
+        try {
+          const out = await syncProjectToCloud(project, { syncToken: b.token || '' });
           return send(res, out.ok ? 200 : out.status || 400, out);
         } catch (err) {
           return send(res, 500, { ok: false, error: err?.message || '云端同步失败' });
@@ -400,6 +414,7 @@ export function startServer({ dir: initialDir, port, quiet = false, autoPort = f
           ...st,
           version: getLocalVersion(),
           localPro,
+          cloudConnected: isLoopback ? getLocalCloudAuth().connected : false,
           dir: isLoopback ? curDir : path.basename(curDir),
           projects: isLoopback ? listRegisteredProjects(curDir) : [],
           styles: listStyles().map((s) => {

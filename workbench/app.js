@@ -355,6 +355,7 @@ let galleryScroll = 0;
 let detailData = null; // { style, screens, isShowcase }
 let cloudProjects = [];
 let cloudActiveProject = null;
+let cloudMaxProjects = 1;
 let cloudProjectsLoaded = false;
 let cloudLoading = false;
 let sharedProjectData = null; // { slug, name, style, screens, shareToken }
@@ -404,8 +405,26 @@ function moveGlider(box) {
   g.style.transform = `translateX(${act.offsetLeft}px)`;
 }
 
+async function copyMyCloudSyncToken() {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  if (!proEntitlement?.cloudSyncToken && authAccessToken) {
+    await fetchProEntitlement();
+  }
+  const tok = proEntitlement?.cloudSyncToken;
+  if (!tok) {
+    openAuthModal();
+    return;
+  }
+  try { await navigator.clipboard.writeText(tok); } catch {}
+  toast(
+    en
+      ? 'Cloud sync token copied ✓ Paste it in your local workbench or AI Agent!'
+      : '云同步口令已复制 ✓ 粘贴到本地工作台或发给 AI Agent 即可绑定！',
+  );
+}
+
 async function fetchCloudProjects(slug = '') {
-  if (!IS_PUBLIC_DEMO || !authAccessToken || !proUnlocked) return;
+  if (!IS_PUBLIC_DEMO || !authAccessToken || !currentUser) return;
   cloudLoading = true;
   if (view === 'project') renderCloudEmptyState();
   try {
@@ -417,6 +436,7 @@ async function fetchCloudProjects(slug = '') {
     if (r.ok && d?.ok) {
       cloudProjects = Array.isArray(d.projects) ? d.projects : [];
       cloudActiveProject = d.project || null;
+      cloudMaxProjects = Number(d.maxProjects || (proUnlocked ? 20 : 1));
       cloudProjectsLoaded = true;
     }
   } catch {}
@@ -460,18 +480,18 @@ function renderCloudEmptyState() {
   emptyEl.dataset.cloudMode = '1';
   const en = typeof abLang !== 'undefined' && abLang === 'en';
 
-  if (!proUnlocked) {
+  if (!currentUser) {
     emptyEl.innerHTML = `<div class="empty-in">
-      <span class="t-eyebrow">PRO CLOUD</span>
+      <span class="t-eyebrow">CLOUD WORKSPACE</span>
       <p class="sec-h2">${en ? 'Cloud Project Sync & Live Share' : '多屏项目云端同步与分享'}</p>
       <ol class="steps">
-        <li><b>${en ? 'Free Local Multi-Screen Build' : '本地零成本多屏生成'}</b><span>${en ? 'Generate unlimited multi-screen flows locally via Cursor, Claude Code, or Codex.' : '免费版支持在本地工作台无限生成多屏原型、点选批注与局域网扫码预览。'}</span></li>
-        <li><b>${en ? '1-Click Sync to Personal Cloud' : 'Pro 一键同步至官网个人空间'}</b><span>${en ? 'Click "☁️ Sync Cloud" in your local workbench or ask your Agent to call sync_cloud_project.' : '开通 Pro 后，在本地点击「☁️ 同步云端」或对 Agent 说“调用 sync_cloud_project”即可上传。'}</span></li>
-        <li><b>${en ? 'Preview Anywhere & Share Live Links' : '手机/电脑随时查看与公开分享'}</b><span>${en ? 'Open your projects on any device and copy a 1-click live preview link for clients or teammates.' : '登录官网即可跨端浏览你的全部多屏项目，并一键复制免登录在线预览链接发给客户或队友。'}</span></li>
+        <li><b>${en ? '1 Free Cloud Project Included' : '免费版支持同步 1 个项目'}</b><span>${en ? 'Sign in for free to sync 1 multi-screen project (up to 8 screens) and generate a live share link.' : '免费登录官网账号即可同步 1 个多屏项目（最多 8 屏），一键生成免登录在线分享链接。'}</span></li>
+        <li><b>${en ? '1-Click Sync from Local or Agent' : '本地工作台 / AI Agent 一键上传'}</b><span>${en ? 'Click "☁️ Sync Cloud" in your local workbench or ask your Agent to call sync_cloud_project.' : '在本地工作台点击「☁️ 同步云端」，或让 Cursor / Claude Code / Codex 调用 sync_cloud_project 即可上传。'}</span></li>
+        <li><b>${en ? 'Pro Expands to 20 Cloud Projects' : 'Pro 扩容至 20 个云端项目'}</b><span>${en ? 'Upgrade to Pro anytime for 20 cloud projects (12 screens each) plus all 38 commercial styles.' : '升级 Pro 可扩容至 20 个云端项目（单项目 12 屏），同时解锁全部 38 套商业风格源码。'}</span></li>
       </ol>
       <div class="cloud-empty-acts">
-        <button type="button" class="cloud-cta-btn is-primary" data-cloud-act="unlock">${en ? 'Unlock Pro · $14.9' : '解锁 Pro 开启云空间 · ¥99'}</button>
-        ${!currentUser ? `<button type="button" class="cloud-cta-btn" data-cloud-act="signin">${en ? 'Sign in to Pro Account' : '登录已有 Pro 账号'}</button>` : ''}
+        <button type="button" class="cloud-cta-btn is-primary" data-cloud-act="signin">${en ? 'Sign in Free (1 Project)' : '免费登录开启云空间'}</button>
+        <button type="button" class="cloud-cta-btn" data-cloud-act="unlock">${en ? 'Unlock Pro (20 Projects)' : '了解 Pro（20 个项目）'}</button>
       </div>
     </div>`;
     return;
@@ -485,18 +505,23 @@ function renderCloudEmptyState() {
     return;
   }
 
+  const maxQuota = proUnlocked ? 20 : 1;
   const syncPrompt = en
     ? 'Call sync_cloud_project to sync my current project to ScreenBench Cloud.'
     : '请调用 sync_cloud_project 将当前项目同步到官网云空间';
   emptyEl.innerHTML = `<div class="empty-in">
-    <span class="t-eyebrow">PRO CLOUD · READY</span>
-    <p class="sec-h2">${en ? 'Your Cloud Workspace is Ready' : '你的 Pro 云端项目空间已就绪'}</p>
+    <span class="t-eyebrow">${proUnlocked ? `PRO CLOUD · 0 / ${maxQuota}` : `FREE CLOUD · 0 / ${maxQuota}`}</span>
+    <p class="sec-h2">${en ? 'Your Cloud Workspace is Ready' : '你的个人云端空间已就绪'}</p>
     <ol class="steps">
-      <li><b>${en ? 'Method 1 · Local Workbench Button' : '方式一 · 本地工作台一键上传'}</b><span>${en ? 'Open your local workbench (http://localhost:4310/#project) and click "☁️ Sync Cloud" in the top bar.' : '在本地工作台顶部项目栏点击「☁️ 同步云端」，即可将多屏画布实时上传到这里。'}</span></li>
-      <li><b>${en ? 'Method 2 · Ask Your AI Agent' : '方式二 · 让 AI Agent 直接同步'}</b>
+      <li><b>${en ? 'Step 1 · Copy Your Cloud Sync Token' : '第 1 步 · 复制你的专属云同步口令'}</b><span>${en ? 'Paste it once in your local workbench (or give it to your AI Agent) to link this account.' : '首次使用只需复制下方口令，在本地工作台或对话中绑定一次即可长期生效。'}</span></li>
+      <li><b>${en ? 'Step 2 · Sync from Local or AI Agent' : '第 2 步 · 本地点击「☁️ 同步云端」或发给 AI'}</b>
         <div class="code"><pre>${esc(syncPrompt)}</pre><button class="copy" type="button" data-cloud-copy="${esc(syncPrompt)}">${en ? 'Copy' : '复制'}</button></div>
       </li>
     </ol>
+    <div class="cloud-empty-acts">
+      <button type="button" class="cloud-cta-btn is-primary" data-cloud-act="copy-token">${en ? '📋 Copy Cloud Sync Token' : '📋 复制本地云同步口令'}</button>
+      ${!proUnlocked ? `<button type="button" class="cloud-cta-btn" data-cloud-act="unlock">${en ? 'Upgrade Pro (20 Projects)' : '升级 Pro 扩容至 20 个项目'}</button>` : ''}
+    </div>
   </div>`;
 }
 
@@ -505,6 +530,7 @@ $('#empty')?.addEventListener('click', async (e) => {
   if (actBtn) {
     if (actBtn.dataset.cloudAct === 'unlock') openProModal();
     else if (actBtn.dataset.cloudAct === 'signin') openAuthModal();
+    else if (actBtn.dataset.cloudAct === 'copy-token') copyMyCloudSyncToken();
     return;
   }
   const copyBtn = e.target.closest('button[data-cloud-copy]');
@@ -530,7 +556,7 @@ function render() {
 
   const activeCloudScreens = IS_PUBLIC_DEMO ? (cloudActiveProject?.screens || []) : [];
   const hasProjectRail = IS_PUBLIC_DEMO
-    ? view === 'project' && proUnlocked && activeCloudScreens.length > 0
+    ? view === 'project' && Boolean(currentUser) && activeCloudScreens.length > 0
     : view === 'project' && state.screens.length > 0;
 
   // top bar center & tools
@@ -538,7 +564,7 @@ function render() {
   document.body.classList.toggle('is-rail-view', isRail);
   $('#cats').hidden = view !== 'gallery';
   $('#detailBar').hidden = view !== 'detail' && view !== 'share';
-  $('#projBar').hidden = IS_PUBLIC_DEMO ? !(view === 'project' && proUnlocked && cloudProjects.length > 0) : (view !== 'project' && view !== 'system');
+  $('#projBar').hidden = IS_PUBLIC_DEMO ? !(view === 'project' && Boolean(currentUser) && cloudProjects.length > 0) : (view !== 'project' && view !== 'system');
   $('#zoomWrap').hidden = !isRail;
   $('#commentBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
   $('#qrBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
@@ -598,11 +624,10 @@ function render() {
     if (IS_PUBLIC_DEMO) {
       if ($('#projStyleBtn')) $('#projStyleBtn').hidden = true;
       if ($('#projNewQuickBtn')) $('#projNewQuickBtn').hidden = true;
-      if ($('#projCloudSyncBtn')) $('#projCloudSyncBtn').hidden = true;
-      if (proUnlocked && !cloudProjectsLoaded && !cloudLoading && authAccessToken) {
+      if (currentUser && !cloudProjectsLoaded && !cloudLoading && authAccessToken) {
         fetchCloudProjects();
       }
-      if (!proUnlocked || !cloudActiveProject || !(cloudActiveProject.screens?.length > 0)) {
+      if (!currentUser || !cloudActiveProject || !(cloudActiveProject.screens?.length > 0)) {
         $('#rail').hidden = true;
         $('#empty').hidden = false;
         renderCloudEmptyState();
@@ -612,6 +637,10 @@ function render() {
           $('#projScreenCnt').textContent = en
             ? `${cloudActiveProject.screens.length} scr`
             : `${cloudActiveProject.screens.length} 屏`;
+        }
+        if ($('#projCloudSyncBtn')) {
+          $('#projCloudSyncBtn').hidden = false;
+          $('#projCloudSyncBtn').textContent = en ? '☁️ Sync Token' : '☁️ 同步口令';
         }
         if ($('#projShareBtn')) {
           $('#projShareBtn').hidden = !cloudActiveProject.shareUrl;
@@ -1815,12 +1844,24 @@ function renderProjectPop() {
   const en = typeof abLang !== 'undefined' && abLang === 'en';
 
   if (IS_PUBLIC_DEMO) {
+    const maxP = cloudMaxProjects || (proUnlocked ? 20 : 1);
     if ($('#projPopTitle')) {
-      $('#projPopTitle').textContent = en ? `Cloud Projects (${cloudProjects.length})` : `云端项目（${cloudProjects.length}）`;
+      $('#projPopTitle').textContent = en
+        ? `Cloud Projects (${cloudProjects.length} / ${maxP})`
+        : `云端项目（${cloudProjects.length} / ${maxP}）`;
     }
     if ($('#projPopNewBtn')) $('#projPopNewBtn').hidden = true;
-    if ($('#projRenameBtn')) $('#projRenameBtn').hidden = true;
-    if ($('#projPopDir')) $('#projPopDir').textContent = en ? 'Synced from Local Workbench' : '来自本地工作台同步';
+    if ($('#projRenameBtn')) {
+      $('#projRenameBtn').hidden = proUnlocked;
+      if (!proUnlocked) {
+        $('#projRenameBtn').textContent = en ? 'Upgrade Pro (20) →' : '扩容至 20 个 →';
+      }
+    }
+    if ($('#projPopDir')) {
+      $('#projPopDir').textContent = proUnlocked
+        ? (en ? 'Pro Cloud Workspace' : 'Pro 云空间（最多 20 个）')
+        : (en ? 'Free Cloud (1 project)' : '免费云空间（限 1 个项目）');
+    }
     listEl.innerHTML = cloudProjects
       .map((p) => {
         const isAct = cloudActiveProject?.slug === p.slug;
@@ -1985,27 +2026,74 @@ $('#projList')?.addEventListener('click', async (e) => {
   }
 });
 
-$('#projCloudSyncBtn')?.addEventListener('click', async () => {
-  const btn = $('#projCloudSyncBtn');
-  if (!btn || IS_PUBLIC_DEMO) return;
+function openCloudAuthModal() {
+  const m = $('#cloudAuthModal');
+  if (!m) return;
   const en = typeof abLang !== 'undefined' && abLang === 'en';
-  btn.disabled = true;
-  btn.textContent = en ? '☁️ Syncing…' : '☁️ 同步中…';
+  if ($('#cloudAuthTitle')) $('#cloudAuthTitle').textContent = en ? 'Connect Cloud Workspace' : '连接官网个人云空间';
+  if ($('#cloudStep1Lbl')) {
+    $('#cloudStep1Lbl').textContent = en
+      ? '1 · Sign in & Copy Sync Token (1 Free / 20 Pro)'
+      : '1 · 登录官网复制同步口令（免费 1 个 / Pro 20 个）';
+  }
+  if ($('#cloudOpenWebBtn')) $('#cloudOpenWebBtn').textContent = en ? 'Open Studio ↗' : '打开官网 ↗';
+  if ($('#cloudAuthGuide')) {
+    $('#cloudAuthGuide').textContent = en
+      ? 'Open https://screenbench.dev/studio/#project → click "Copy Cloud Sync Token"'
+      : '打开 https://screenbench.dev/studio/#project 登录后点击「复制云同步口令」';
+  }
+  if ($('#cloudStep2Lbl')) $('#cloudStep2Lbl').textContent = en ? '2 · Paste Cloud Sync Token (SBSYNC-...)' : '2 · 粘贴云同步口令（SBSYNC-...）';
+  if ($('#cloudTokenInput')) {
+    $('#cloudTokenInput').value = '';
+    $('#cloudTokenInput').placeholder = en ? 'Paste SBSYNC-... token' : '粘贴 SBSYNC-... 口令（或 Pro 授权码）';
+  }
+  if ($('#cloudAuthCancelBtn')) $('#cloudAuthCancelBtn').textContent = en ? 'Cancel' : '取消';
+  if ($('#cloudAuthSubmitBtn')) $('#cloudAuthSubmitBtn').textContent = en ? 'Connect & Sync Now →' : '绑定并立即同步 →';
+  m.hidden = false;
+  setTimeout(() => $('#cloudTokenInput')?.focus(), 40);
+}
+function closeCloudAuthModal() {
+  const m = $('#cloudAuthModal');
+  if (m) m.hidden = true;
+}
+$('#cloudAuthClose')?.addEventListener('click', closeCloudAuthModal);
+$('#cloudAuthCancelBtn')?.addEventListener('click', closeCloudAuthModal);
+$('#cloudAuthModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeCloudAuthModal(); });
+$('#cloudOpenWebBtn')?.addEventListener('click', () => {
+  window.open('https://screenbench.dev/studio/#project', '_blank', 'noopener');
+});
+
+async function runLocalCloudSync(inlineToken = '') {
+  const btn = $('#projCloudSyncBtn');
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = en ? '☁️ Syncing…' : '☁️ 同步中…';
+  }
   try {
     const r = await fetch('/api/cloud-sync', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: '{}',
+      body: JSON.stringify(inlineToken ? { token: inlineToken } : {}),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) {
-      if (r.status === 403 || d.code === 'PRO_REQUIRED') {
+      if (d.code === 'CLOUD_AUTH_REQUIRED' || d.code === 'INVALID_SYNC_TOKEN') {
+        openCloudAuthModal();
+        if (inlineToken) toast(d.error || (en ? 'Invalid sync token' : '同步口令无效，请重新复制'));
+        return false;
+      }
+      if (d.code === 'FREE_LIMIT_REACHED' || d.code === 'FREE_SCREEN_LIMIT') {
         openProModal();
       }
       toast(d.error || (en ? 'Cloud sync failed' : '云端同步失败'));
-      return;
+      return false;
     }
-    if (state) state.cloudShareUrl = d.shareUrl || '';
+    closeCloudAuthModal();
+    if (state) {
+      state.cloudConnected = true;
+      state.cloudShareUrl = d.shareUrl || '';
+    }
     if ($('#projShareBtn') && d.shareUrl) {
       $('#projShareBtn').hidden = false;
     }
@@ -2014,15 +2102,40 @@ $('#projCloudSyncBtn')?.addEventListener('click', async () => {
     }
     toast(
       en
-        ? `✓ Synced "${d.name}" (${d.screenCount} screens) to Cloud! Live share link copied.`
-        : `✓ 已将「${d.name}」（${d.screenCount} 屏）同步至官网「项目」云空间！（分享链接已复制）`,
+        ? `✓ Synced "${d.name}" (${d.usedProjects}/${d.maxProjects} cloud quota)! Share link copied.`
+        : `✓ 已将「${d.name}」同步至官网云空间（配额 ${d.usedProjects}/${d.maxProjects}）！分享链接已复制`,
     );
+    return true;
   } catch {
     toast(en ? 'Network error while syncing' : '云端同步网络异常，请稍后重试');
+    return false;
   } finally {
-    btn.disabled = false;
-    btn.textContent = en ? '☁️ Sync Cloud' : '☁️ 同步云端';
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = en ? '☁️ Sync Cloud' : '☁️ 同步云端';
+    }
   }
+}
+
+$('#cloudAuthForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const tok = ($('#cloudTokenInput')?.value || '').trim();
+  if (!tok) return;
+  const sub = $('#cloudAuthSubmitBtn');
+  if (sub) sub.disabled = true;
+  try {
+    await runLocalCloudSync(tok);
+  } finally {
+    if (sub) sub.disabled = false;
+  }
+});
+
+$('#projCloudSyncBtn')?.addEventListener('click', async () => {
+  if (IS_PUBLIC_DEMO) {
+    await copyMyCloudSyncToken();
+    return;
+  }
+  await runLocalCloudSync();
 });
 
 $('#projShareBtn')?.addEventListener('click', async () => {
@@ -2034,6 +2147,11 @@ $('#projShareBtn')?.addEventListener('click', async () => {
 });
 
 $('#projRenameBtn')?.addEventListener('click', async () => {
+  if (IS_PUBLIC_DEMO) {
+    setProjPop(false);
+    openProModal();
+    return;
+  }
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   const next = window.prompt(en ? 'Rename current project:' : '输入新的项目名称：', state?.project || '');
   if (!next || !next.trim()) return;
@@ -2242,6 +2360,10 @@ function renderAuthUi() {
   if ($('#authDownloadProBtn')) {
     $('#authDownloadProBtn').hidden = !isPro;
     $('#authDownloadProBtn').textContent = abLang === 'en' ? '⬇ Download Pro Pack' : '⬇ 下载 Pro 资产包';
+  }
+  if ($('#authSyncTokBtn')) {
+    $('#authSyncTokBtn').hidden = false;
+    $('#authSyncTokBtn').textContent = abLang === 'en' ? '☁️ Copy Cloud Sync Token' : '☁️ 复制云同步口令';
   }
   if ($('#authLicenseBtn')) {
     const lk = proEntitlement?.licenseKey;
@@ -2473,6 +2595,10 @@ $('#authDownloadProBtn')?.addEventListener('click', async () => {
     toast(en ? 'Pro pack URL is not configured yet' : 'Pro 离线包下载链接尚未配置');
   }
 });
+$('#authSyncTokBtn')?.addEventListener('click', async () => {
+  $('#authMenu') && ($('#authMenu').hidden = true);
+  await copyMyCloudSyncToken();
+});
 $('#authLicenseBtn')?.addEventListener('click', async () => {
   const lk = proEntitlement?.licenseKey;
   if (!lk) return;
@@ -2657,13 +2783,13 @@ function applyWorkbenchLang(nextLang) {
       ? [
           '<li>✓ All 38 multi-screen UI systems (13 Pro)</li>',
           '<li>✓ All 36 native micro-motions</li>',
-          '<li>✓ Cloud project sync & live share links</li>',
+          '<li>✓ Expand to 20 cloud projects (Free: 1)</li>',
           '<li>✓ Offline CLI & MCP activation (2 devices)</li>',
         ].join('')
       : [
           '<li>✓ 全部 38 套多屏设计系统（含 13 套商业 Pro）</li>',
           '<li>✓ 全部 36 个原生微交互动效</li>',
-          '<li>✓ 官网云端项目同步与在线多屏分享链接</li>',
+          '<li>✓ 扩容至 20 个官网云端项目空间（免费版 1 个）</li>',
           '<li>✓ 支持 2 台个人设备 CLI / MCP 离线激活</li>',
         ].join('');
   }
@@ -2821,7 +2947,7 @@ load().then(() => {
   } else if (location.hash === '#project' || projSlug || qs.get('view') === 'project') {
     view = 'project';
     render();
-    if (projSlug && IS_PUBLIC_DEMO && proUnlocked) fetchCloudProjects(projSlug);
+    if (projSlug && IS_PUBLIC_DEMO && currentUser) fetchCloudProjects(projSlug);
   } else if (location.hash === '#agent' || qs.get('view') === 'agent') {
     view = 'agent';
     render();
@@ -2841,7 +2967,7 @@ window.addEventListener('hashchange', () => {
     const slug = location.hash.startsWith('#project=') ? decodeURIComponent(location.hash.slice(9)) : '';
     view = 'project';
     render();
-    if (slug && IS_PUBLIC_DEMO && proUnlocked) fetchCloudProjects(slug);
+    if (slug && IS_PUBLIC_DEMO && currentUser) fetchCloudProjects(slug);
   } else if (location.hash === '#agent') {
     view = 'agent';
     render();

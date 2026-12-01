@@ -142,6 +142,7 @@ screenbench activate <PRO-KEY>               # Unlock 13 Pro commercial styles o
 | :--- | :--- | :--- |
 | **Local Visual Workbench & 18 MCP Tools** | ✅ Included forever | ✅ Included forever |
 | **Click-to-Annotate (`C`) & Mobile QR** | ✅ Included | ✅ Included |
+| **Cloud Project Sync & Live Share** | **1 Cloud Project** | **20 Cloud Projects** |
 | **Multi-Screen UI Design Systems** | **25 Free Systems** | **All 38 Systems (+13 Flagship Commercial Pro)** |
 | **Native Physics Micro-Motions** | **8 Free Motions** | **All 36 Motions + AI Rebuild Prompts** |
 | **Pricing** | **Free / Open Source** | **One-Time Buyout** at [**screenbench.dev**](https://screenbench.dev/#pricing) |

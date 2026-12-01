@@ -43,6 +43,7 @@ const HELP = `ScreenBench — 面向 AI Agent 的多屏 UI 设计系统与 MCP �
   screenbench projects                                         列出工作区中管理的全部多屏项目与当前激活项目
   screenbench styles                                           列出全部可用视觉风格与适用场景
   screenbench update                                           一键升级 CLI 到最新 npm 版本（若已激活 Pro 自动同步最新商业包）
+  screenbench login    <SBSYNC-TOKEN>                          绑定官网云空间同步口令（免费版支持同步 1 个项目，Pro 支持 20 个）
   screenbench activate <SCREENBENCH-PRO-KEY>                   输入激活码一键下载并解锁商业 Pro 风格库
   screenbench install  <screenbench-pro.tar.gz>                离线安装 Pro 资产包到 ~/.appbench/pro/
 
@@ -107,6 +108,15 @@ if (values.help || cmd === 'help') {
   const { listStyles } = await import('../src/project.js');
   for (const s of listStyles()) {
     console.log(`${s.id.padEnd(14)} ${s.name}（${s.category || ''}） — ${s.scene || s.summary}`);
+  }
+} else if (cmd === 'login') {
+  const { saveCloudSyncCredential } = await import('../src/cloud-sync.js');
+  try {
+    saveCloudSyncCredential(positionals[1]);
+    console.log('\n  ✓ 官网云空间同步口令绑定成功！现在可在本地工作台点击「☁️ 同步云端」或让 Agent 调用 sync_cloud_project 上传项目。\n');
+  } catch (err) {
+    console.error(`绑定失败：${err?.message || err}`);
+    process.exit(1);
   }
 } else if (cmd === 'activate') {
   const { activatePro } = await import('../src/activate-pro.js');

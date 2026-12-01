@@ -66,7 +66,7 @@ function copySafeTree(srcDir, dstDir) {
  * - Verifies per-file SHA-256 digests in `manifest.json` + optional Ed25519 `manifest.sig`
  * - Installs `styles/`, `fonts/`, `motions.json`, and `manifest.json`
  */
-export function extractProArchiveSafe(archivePath) {
+export function extractProArchiveSafe(archivePath, targetDir = PRO_DIR) {
   const resolvedArchive = path.resolve(archivePath);
   if (!fs.existsSync(resolvedArchive)) {
     throw new Error(`找不到归档文件: ${resolvedArchive}`);
@@ -157,19 +157,27 @@ export function extractProArchiveSafe(archivePath) {
       }
     }
 
-    fs.mkdirSync(PRO_DIR, { recursive: true, mode: 0o700 });
+    fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
     for (const sub of ['styles', 'fonts']) {
       const sDir = path.join(tmpStageRoot, sub);
       if (fs.existsSync(sDir) && fs.lstatSync(sDir).isDirectory()) {
-        copySafeTree(sDir, path.join(PRO_DIR, sub));
+        copySafeTree(sDir, path.join(targetDir, sub));
       }
     }
+    let proMotionsCount = 0;
     for (const singleFile of ['manifest.json', 'motions.json']) {
       const sf = path.join(tmpStageRoot, singleFile);
       if (fs.existsSync(sf) && fs.lstatSync(sf).isFile()) {
-        fs.copyFileSync(sf, path.join(PRO_DIR, singleFile));
+        fs.copyFileSync(sf, path.join(targetDir, singleFile));
+        if (singleFile === 'motions.json') {
+          try {
+            proMotionsCount = JSON.parse(fs.readFileSync(sf, 'utf8')).length || 0;
+          } catch {}
+        }
       }
     }
+    const count = fs.existsSync(path.join(targetDir, 'styles')) ? fs.readdirSync(path.join(targetDir, 'styles')).length : 0;
+    return { count, proMotionsCount };
   } finally {
     fs.rmSync(tmpStageRoot, { recursive: true, force: true });
   }

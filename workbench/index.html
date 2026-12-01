@@ -112,6 +112,7 @@
           </div>
           <span class="auth-menu-email" id="authMenuEmail">—</span>
         </div>
+        <button type="button" id="authSyncTokBtn" hidden>☁️ 复制云同步口令</button>
         <button type="button" id="authAgentSetupBtn">⚡ Agent 接入</button>
         <button type="button" id="authUpgradeBtn">升级 Pro</button>
         <button type="button" id="authLicenseBtn" hidden>📋 复制授权码</button>
@@ -348,7 +349,7 @@
     <ul class="pro-perks" id="proPerks">
       <li>✓ 全部 38 套多屏设计系统（含 13 套商业 Pro）</li>
       <li>✓ 全部 36 个原生微交互动效</li>
-      <li>✓ 官网云端项目同步与在线多屏分享链接</li>
+      <li>✓ 扩容至 20 个官网云端项目空间（免费版 1 个）</li>
       <li>✓ 支持 2 台个人设备 CLI / MCP 离线激活</li>
     </ul>
     <div class="pro-pay-row">
@@ -469,6 +470,34 @@
       <div class="np-actions">
         <button type="button" class="np-cancel" id="npCancelBtn">取消</button>
         <button type="submit" class="np-submit" id="npSubmitBtn">创建 →</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 连接官网云空间弹窗（免费版 1 个项目 / Pro 版 20 个项目） -->
+<div class="modal-bg" id="cloudAuthModal" hidden>
+  <div class="modal mcp-modal" role="dialog" aria-label="连接官网云空间">
+    <div class="pro-head">
+      <span class="pro-pill">CLOUD SYNC</span>
+      <button class="pro-close" id="cloudAuthClose" type="button" aria-label="关闭">✕</button>
+    </div>
+    <p class="modal-ttl" id="cloudAuthTitle">连接官网个人云空间</p>
+    <div class="mcp-step">
+      <div class="mcp-step-head">
+        <b id="cloudStep1Lbl">1 · 登录官网获取同步口令（免费版支持 1 个项目）</b>
+        <button class="mcp-copy-mini" id="cloudOpenWebBtn" type="button">打开官网 ↗</button>
+      </div>
+      <pre id="cloudAuthGuide">登录 https://screenbench.dev/studio/#project 点击「复制云同步口令」</pre>
+    </div>
+    <form id="cloudAuthForm" class="np-form" style="margin-top:12px">
+      <label class="np-field">
+        <span id="cloudStep2Lbl">2 · 粘贴云同步口令（SBSYNC-...）</span>
+        <input id="cloudTokenInput" type="password" required placeholder="粘贴 SBSYNC-... 口令（或 Pro 授权码）" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="np-actions">
+        <button type="button" class="np-cancel" id="cloudAuthCancelBtn">取消</button>
+        <button type="submit" class="np-submit" id="cloudAuthSubmitBtn">绑定并立即同步 →</button>
       </div>
     </form>
   </div>
