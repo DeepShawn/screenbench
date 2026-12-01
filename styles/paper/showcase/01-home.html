@@ -1,126 +1,98 @@
 <!-- title: 灵感插袋匣 -->
 <header class="appbar" style="background:transparent;justify-content:space-between;padding:6px var(--pad) 2px">
-  <div class="stack" style="--gap:1px">
-    <span style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.04em">CLIPPING BOX</span>
-    <h1 class="t-title" style="font-size:25px;font-weight:800;letter-spacing:-.02em">灵感插袋</h1>
-  </div>
+  <h1 class="t-title" style="font-size:26px;font-weight:750;letter-spacing:-.025em">灵感匣</h1>
   <div class="row" style="gap:8px">
-    <span class="cnt-pill" style="height:28px;padding:0 11px;font-size:12px">共 28 枚</span>
-    <button class="icon-btn" style="background:#eff1f6;width:34px;height:34px"><i data-icon="sliders"></i></button>
+    <button class="icon-btn" style="width:34px;height:34px;background:#eef0f5"><i data-icon="search" style="width:16px;height:16px"></i></button>
+    <button class="icon-btn" style="width:34px;height:34px;background:#eef0f5"><i data-icon="sliders" style="width:16px;height:16px"></i></button>
   </div>
 </header>
 
-<main class="page" style="gap:14px;padding-bottom:10px">
-  <div class="fp-search">
-    <i data-icon="search" style="width:15px;height:15px"></i>
-    <span>搜索色卡、排版截图、贴纸标签…</span>
+<main class="page" style="gap:19px;padding-bottom:8px">
+  <div class="row" style="gap:8px">
+    <button class="chip is-active" style="height:31px;padding:0 14px;font-size:12.5px;font-weight:600">全部 28</button>
+    <button class="chip" style="height:31px;padding:0 14px;font-size:12.5px">置顶</button>
+    <button class="chip" style="height:31px;padding:0 14px;font-size:12.5px">待整理</button>
   </div>
 
-  <!-- 1. Hero Full-Width Horizontal Frosted Tray (3 Fanned Peeking Cards) -->
-  <section class="pocket-stage" style="padding-top:30px">
-    <div class="pocket-back" style="top:16px"></div>
-    <div class="peek-card is-mint" style="left:18px;width:34%;height:68px;transform:rotate(-7deg)">#B3E8CC · 薄荷色板</div>
-    <div class="peek-card is-white" style="left:34%;width:34%;height:72px;top:0;transform:rotate(1.5deg)">Aa · 圆体字重对比</div>
-    <div class="peek-card is-amber" style="right:18px;width:34%;height:68px;transform:rotate(7deg)">Spring 0.38s</div>
-
-    <div class="pocket-front is-warm" style="min-height:114px">
-      <div class="spread" style="align-items:flex-start">
-        <div class="stack" style="--gap:3px">
-          <span style="font-size:10.5px;font-weight:750;color:rgba(17,19,24,.48);letter-spacing:.06em">PINNED TRAY · 置顶合集</span>
-          <b style="font-size:17px;font-weight:800;color:var(--ink)">春日海报视觉参考</b>
-        </div>
-        <div class="die-sticker" style="background:linear-gradient(135deg,#18191d,#3a3f4b)">✦</div>
-      </div>
-      <div class="spread" style="margin-top:12px">
-        <div class="row" style="gap:6px">
-          <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.72);font-weight:650">色卡 × 4</span>
-          <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.72);font-weight:650">动效 × 5</span>
-        </div>
-        <span class="cnt-pill" style="background:rgba(255,255,255,.8)">9</span>
+  <!-- Row 1: Wide Featured Minimal Frosted Pocket -->
+  <div class="fp-unit">
+    <div class="pocket-box" style="padding-top:26px">
+      <div class="pocket-back is-warm"></div>
+      <div class="peek-doc" style="left:22px;width:34%;height:72px;transform:rotate(-6deg)"></div>
+      <div class="peek-doc is-amber" style="left:34%;width:34%;height:76px;top:0;transform:rotate(2deg)"></div>
+      <div class="peek-doc is-mint" style="right:22px;width:32%;height:70px;transform:rotate(7deg)"></div>
+      <div class="pocket-glass is-warm" style="height:136px">
+        <span class="pocket-mark"></span>
+        <div class="die-sticker" style="background:#14161b">✦</div>
       </div>
     </div>
-  </section>
+    <div class="fp-caption">春日视觉参考 <span class="cnt-pill">9</span></div>
+  </div>
 
-  <!-- 2. Asymmetric Bento Pockets (Left Tall Sleeve + Right 2 Stacked Compact Sleeves) -->
-  <div class="bento-pockets">
-    <!-- Left Tall Frosted Sleeve -->
-    <div class="pocket-stage" style="display:flex;flex-direction:column;padding-top:28px">
-      <div class="pocket-back"></div>
-      <div class="peek-card is-coral" style="left:14px;width:58%;height:78px;transform:rotate(-8deg)">35mm 胶片</div>
-      <div class="peek-card is-sky" style="right:12px;width:54%;height:74px;top:6px;transform:rotate(6deg)">街拍构图</div>
-      <div class="pocket-front" style="flex:1;min-height:198px">
-        <div class="spread">
-          <span style="font-size:10px;font-weight:750;color:var(--muted);letter-spacing:.06em">PHOTO</span>
-          <span class="cnt-pill">11</span>
-        </div>
-        <div style="margin:auto 0 8px;display:flex;justify-content:flex-end">
-          <div class="die-sticker is-round" style="width:44px;height:44px;background:linear-gradient(135deg,#ff6a5b,#ff9f68);transform:rotate(8deg)">
-            <i data-icon="camera" style="width:19px;height:19px"></i>
-          </div>
-        </div>
-        <div class="stack" style="--gap:2px">
-          <b style="font-size:15px;color:var(--ink)">胶片街拍小样</b>
-          <span style="font-size:11px;color:var(--muted)">昨日新增 3 张</span>
+  <!-- Row 2: Clean Minimal Pair -->
+  <div class="grid-2" style="gap:16px">
+    <div class="fp-unit">
+      <div class="pocket-box">
+        <div class="pocket-back"></div>
+        <div class="peek-doc" style="left:16px;width:54%;height:68px;transform:rotate(-6deg)"></div>
+        <div class="peek-doc is-sky" style="right:14px;width:48%;height:64px;top:5px;transform:rotate(6deg)"></div>
+        <div class="pocket-glass" style="height:132px">
+          <span class="pocket-mark"></span>
+          <div class="die-sticker" style="background:#2563eb">⌘</div>
         </div>
       </div>
+      <div class="fp-caption">组件碎片 <span class="cnt-pill">6</span></div>
     </div>
 
-    <!-- Right Stacked 2 Mini Frosted Sleeves -->
-    <div class="stack" style="--gap:12px">
-      <div class="pocket-stage" style="padding-top:26px">
-        <div class="pocket-back" style="inset:13px 4px 4px"></div>
-        <div class="peek-card is-sky" style="left:14px;width:52%;height:48px;transform:rotate(-5deg)">UI 卡片</div>
-        <div class="peek-card is-lilac" style="right:14px;width:48%;height:46px;top:3px;transform:rotate(6deg)">微交互</div>
-        <div class="pocket-front" style="min-height:90px;padding:11px 13px">
-          <div class="spread">
-            <b style="font-size:13.5px;color:var(--ink)">组件碎片</b>
-            <span class="cnt-pill">5</span>
-          </div>
-          <div class="spread" style="align-items:flex-end;margin-top:8px">
-            <span style="font-size:10.5px;color:var(--muted)">含 SVG 源码</span>
-            <div class="die-sticker" style="width:31px;height:31px;border-radius:10px;background:#2563eb;font-size:11px">⌘</div>
-          </div>
+    <div class="fp-unit">
+      <div class="pocket-box">
+        <div class="pocket-back"></div>
+        <div class="peek-doc is-coral" style="left:14px;width:54%;height:68px;transform:rotate(-7deg)"></div>
+        <div class="peek-doc" style="right:16px;width:48%;height:64px;top:5px;transform:rotate(5deg)"></div>
+        <div class="pocket-glass" style="height:132px">
+          <span class="pocket-mark"></span>
+          <div class="die-sticker is-round" style="background:#ff6a5b"><i data-icon="camera" style="width:17px;height:17px"></i></div>
         </div>
       </div>
-
-      <div class="pocket-stage" style="padding-top:26px">
-        <div class="pocket-back" style="inset:13px 4px 4px"></div>
-        <div class="peek-card is-amber" style="left:14px;width:55%;height:48px;transform:rotate(-6deg)">手冲豆单</div>
-        <div class="peek-card is-mint" style="right:12px;width:46%;height:46px;top:3px;transform:rotate(5deg)">93°C</div>
-        <div class="pocket-front is-warm" style="min-height:90px;padding:11px 13px">
-          <div class="spread">
-            <b style="font-size:13.5px;color:var(--ink)">探店风味签</b>
-            <span class="cnt-pill" style="background:rgba(255,255,255,.78)">3</span>
-          </div>
-          <div class="spread" style="align-items:flex-end;margin-top:8px">
-            <span style="font-size:10.5px;color:var(--ink-2)">烘焙度记录</span>
-            <div class="die-sticker is-round" style="width:31px;height:31px;background:#10b981"><i data-icon="cup" style="width:15px;height:15px"></i></div>
-          </div>
-        </div>
-      </div>
+      <div class="fp-caption">胶片小样 <span class="cnt-pill">8</span></div>
     </div>
   </div>
 
-  <!-- 3. Recent Clipping Strip -->
-  <div class="pocket-front" style="flex-direction:row;align-items:center;gap:11px;padding:10px 13px;border-radius:18px">
-    <div class="mini-pocket" style="width:36px;height:36px;padding-top:6px">
-      <div class="mini-pocket-slip" style="background:#fbe293;height:20px;left:5px;right:5px"></div>
-      <div class="mini-pocket-front" style="height:28px;border-radius:9px"></div>
+  <!-- Row 3: Second Clean Minimal Pair (Fills Full Screen Naturally!) -->
+  <div class="grid-2" style="gap:16px">
+    <div class="fp-unit">
+      <div class="pocket-box">
+        <div class="pocket-back is-warm"></div>
+        <div class="peek-doc is-amber" style="left:16px;width:54%;height:68px;transform:rotate(-5deg)"></div>
+        <div class="peek-doc" style="right:14px;width:48%;height:64px;top:5px;transform:rotate(6deg)"></div>
+        <div class="pocket-glass is-warm" style="height:132px">
+          <span class="pocket-mark"></span>
+          <div class="die-sticker is-round" style="background:#10b981"><i data-icon="cup" style="width:17px;height:17px"></i></div>
+        </div>
+      </div>
+      <div class="fp-caption">风味豆单 <span class="cnt-pill">3</span></div>
     </div>
-    <div class="grow stack" style="--gap:1px">
-      <b style="font-size:12.5px;color:var(--ink)">刚刚剪入 · 暖奶油与磨砂银色卡</b>
-      <span style="font-size:10.5px;color:var(--muted)">已自动归入「春日海报视觉参考」</span>
+
+    <div class="fp-unit">
+      <div class="pocket-box">
+        <div class="pocket-back"></div>
+        <div class="peek-doc is-mint" style="left:16px;width:54%;height:68px;transform:rotate(-6deg)"></div>
+        <div class="peek-doc is-sky" style="right:14px;width:48%;height:64px;top:5px;transform:rotate(5deg)"></div>
+        <div class="pocket-glass" style="height:132px">
+          <span class="pocket-mark"></span>
+          <div class="die-sticker" style="background:#18181b">Aa</div>
+        </div>
+      </div>
+      <div class="fp-caption">字体排印 <span class="cnt-pill">2</span></div>
     </div>
-    <i data-icon="chevron-right" style="width:16px;height:16px;color:var(--muted)"></i>
   </div>
 </main>
 
-<!-- Unified Single-Capsule Liquid Glass Bottom Bar -->
 <div class="liquid-dock-wrap">
   <nav class="liquid-bar">
     <button class="paper-tab is-active"><i data-icon="grid"></i><span>插袋</span></button>
     <button class="paper-tab"><i data-icon="list"></i><span>流览</span></button>
     <button class="paper-tab"><i data-icon="tag"></i><span>贴纸</span></button>
-    <button class="liquid-add-btn" aria-label="新建剪藏"><i data-icon="plus" style="width:18px;height:18px"></i></button>
+    <button class="liquid-add-btn" aria-label="新建"><i data-icon="plus" style="width:18px;height:18px"></i></button>
   </nav>
 </div>
