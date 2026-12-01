@@ -115,7 +115,7 @@ function openProModal(label = '') {
   if (!m) return;
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   if (label) $('#proTitle').textContent = en ? `Unlock Pro to copy "${label}"` : `首发 ¥99 买断，一键复刻「${label}」`;
-  else $('#proTitle').textContent = en ? 'Unlock All 16 Commercial Pro Styles & 36 Motions' : '解锁全部 16 套商业 Pro 风格与 36 个微动效';
+  else $('#proTitle').textContent = en ? 'Unlock All 17 Commercial Pro Styles & 36 Motions' : '解锁全部 17 套商业 Pro 风格与 36 个微动效';
   setPayNotice('');
   hideWxQr();
   m.hidden = false;
@@ -139,8 +139,8 @@ async function launchCheckout(channel) {
     window.open('https://screenbench.dev/studio/#buy', '_blank', 'noopener');
     setPayNotice(
       en
-        ? 'Opened screenbench.dev/studio/#buy in a new tab. Sign in & complete payment there, then paste your license key below to install all 16 Pro styles locally!'
-        : '已在新标签页打开官网收银台（screenbench.dev）。登录并完成付款后，把专属授权码粘贴到下方点击「立即激活」，即可一键下载安装全部 16 套商业 Pro 风格到本机！',
+        ? 'Opened screenbench.dev/studio/#buy in a new tab. Sign in & complete payment there, then paste your license key below to install all 17 Pro styles locally!'
+        : '已在新标签页打开官网收银台（screenbench.dev）。登录并完成付款后，把专属授权码粘贴到下方点击「立即激活」，即可一键下载安装全部 17 套商业 Pro 风格到本机！',
     );
     return;
   }
@@ -275,8 +275,8 @@ $('#proUnlockBtn')?.addEventListener('click', async () => {
     }
     setPayNotice(
       en
-        ? 'Verifying license & downloading 16 commercial Pro styles to ~/.appbench/pro/ …'
-        : '正在校验授权码并下载 16 套商业 Pro 风格包到本机 ~/.appbench/pro/ …',
+        ? 'Verifying license & downloading 17 commercial Pro styles to ~/.appbench/pro/ …'
+        : '正在校验授权码并下载 17 套商业 Pro 风格包到本机 ~/.appbench/pro/ …',
     );
     try {
       const res = await fetch('/api/local-activate', {
@@ -487,7 +487,7 @@ function renderCloudEmptyState() {
       <ol class="steps">
         <li><b>${en ? '1 Free Cloud Project Included' : '免费版支持同步 1 个项目'}</b><span>${en ? 'Sign in for free to sync 1 multi-screen project (up to 8 screens) and generate a live share link.' : '免费登录官网账号即可同步 1 个多屏项目（最多 8 屏），一键生成免登录在线分享链接。'}</span></li>
         <li><b>${en ? '1-Click Sync from Local or Agent' : '本地工作台 / AI Agent 一键上传'}</b><span>${en ? 'Click "☁️ Sync Cloud" in your local workbench or ask your Agent to call sync_cloud_project.' : '在本地工作台点击「☁️ 同步云端」，或让 Cursor / Claude Code / Codex 调用 sync_cloud_project 即可上传。'}</span></li>
-        <li><b>${en ? 'Pro Expands to 20 Cloud Projects' : 'Pro 扩容至 20 个云端项目'}</b><span>${en ? 'Upgrade to Pro anytime for 20 cloud projects (12 screens each) plus all 40 commercial styles.' : '升级 Pro 可扩容至 20 个云端项目（单项目 12 屏），同时解锁全部 40 套商业风格源码。'}</span></li>
+        <li><b>${en ? 'Pro Expands to 20 Cloud Projects' : 'Pro 扩容至 20 个云端项目'}</b><span>${en ? 'Upgrade to Pro anytime for 20 cloud projects (12 screens each) plus all 41 commercial styles.' : '升级 Pro 可扩容至 20 个云端项目（单项目 12 屏），同时解锁全部 41 套商业风格源码。'}</span></li>
       </ol>
       <div class="cloud-empty-acts">
         <button type="button" class="cloud-cta-btn is-primary" data-cloud-act="signin">${en ? 'Sign in Free (1 Project)' : '免费登录开启云空间'}</button>
@@ -2884,13 +2884,13 @@ function applyWorkbenchLang(nextLang) {
   if ($('#proPerks')) {
     $('#proPerks').innerHTML = en
       ? [
-          '<li>✓ All 40 multi-screen UI systems (16 Pro)</li>',
+          '<li>✓ All 41 multi-screen UI systems (17 Pro)</li>',
           '<li>✓ All 36 native micro-motions</li>',
           '<li>✓ Expand to 20 cloud projects (Free: 1)</li>',
           '<li>✓ Offline CLI & MCP activation (2 devices)</li>',
         ].join('')
       : [
-          '<li>✓ 全部 40 套多屏设计系统（含 16 套商业 Pro）</li>',
+          '<li>✓ 全部 41 套多屏设计系统（含 17 套商业 Pro）</li>',
           '<li>✓ 全部 36 个原生微交互动效</li>',
           '<li>✓ 扩容至 20 个官网云端项目空间（免费版 1 个）</li>',
           '<li>✓ 支持 2 台个人设备 CLI / MCP 离线激活</li>',
@@ -2902,7 +2902,7 @@ function applyWorkbenchLang(nextLang) {
   if ($('#agTitle')) $('#agTitle').textContent = en ? 'Connect AI Agent' : '接入 AI Agent';
   if ($('#agDirLbl')) $('#agDirLbl').textContent = en ? 'Folder' : '目录';
   if ($('#agQuick1Title')) $('#agQuick1Title').textContent = en ? 'Local Workbench' : '本地工作台';
-  if ($('#agQuick2Title')) $('#agQuick2Title').textContent = en ? 'Activate 16 Pro Styles' : '激活 16 套商业 Pro 风格';
+  if ($('#agQuick2Title')) $('#agQuick2Title').textContent = en ? 'Activate 17 Pro Styles' : '激活 17 套商业 Pro 风格';
   if ($('#agMcpTitle')) $('#agMcpTitle').textContent = en ? '1 · Connect MCP' : '1 · 挂载 MCP';
   if ($('#agPromptTitle')) $('#agPromptTitle').textContent = en ? '2 · Prompts' : '2 · 生成指令';
   if ($('#agStylePickLbl')) $('#agStylePickLbl').textContent = en ? 'Style' : '风格';
