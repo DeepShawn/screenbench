@@ -9,7 +9,7 @@
 Stop getting generic purple-gradient AI templates. Give **Claude Code**, **Cursor**, **Codex**, and **Antigravity** real multi-screen design tokens, reference flows, spring micro-motions, and click-to-annotate DOM feedback.
 
 [![Website](https://img.shields.io/badge/Website-screenbench.dev-111113?style=for-the-badge&logoColor=white)](https://screenbench.dev)
-[![Live Studio](https://img.shields.io/badge/Live_Studio-38_Styles_%26_36_Motions-E4C441?style=for-the-badge&labelColor=111113)](https://screenbench.dev/studio/)
+[![Live Studio](https://img.shields.io/badge/Live_Studio-39_Styles_%26_36_Motions-E4C441?style=for-the-badge&labelColor=111113)](https://screenbench.dev/studio/)
 [![npm version](https://img.shields.io/npm/v/screenbench?style=for-the-badge&color=2563EB&label=npm)](https://www.npmjs.com/package/screenbench)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](./LICENSE)
 
@@ -25,7 +25,7 @@ When you ask an AI agent for *"a clean modern app UI"*, screen 1 looks passable 
 
 **ScreenBench** fixes AI UI drift at the architecture level by turning curated design systems and a live multi-screen iPhone canvas into **18 native MCP tools**:
 
-- 🎨 **24 Free Multi-Screen Design Systems** included out of the box (4–6 cohesive screens per style: Home, Explore, Detail, Profile/Checkout + `tokens.css` + `guide.md`), plus [14 Commercial Pro Systems](https://screenbench.dev/studio/).
+- 🎨 **24 Free Multi-Screen Design Systems** included out of the box (4–6 cohesive screens per style: Home, Explore, Detail, Profile/Checkout + `tokens.css` + `guide.md`), plus [15 Commercial Pro Systems](https://screenbench.dev/studio/).
 - ⚡ **Live Physics Micro-Motions** — Dynamic Island morphing, Gaussian magnetic dock, AI thought pill, and more — zero heavy animation libraries.
 - 🖼️ **Local Figma-Like Multi-Screen Canvas (`:4310`)** — Watch your agent write `design/*.html` side-by-side in real time with trackpad pan/zoom, light/dark titanium frames, and multi-project switching.
 - 🎯 **Press `C` to Click-to-Annotate Any DOM Element** — Stop pasting 10 screenshots into chat. Click any button or card on the canvas, leave a note, and tell your agent to call `get_feedback()`.
@@ -35,7 +35,7 @@ When you ask an AI agent for *"a clean modern app UI"*, screen 1 looks passable 
 
 ## Visual Preview (Included Free Styles)
 
-> Explore all **38 multi-screen UI systems** & **36 interactive micro-motions** live at **[screenbench.dev/studio](https://screenbench.dev/studio/)**.
+> Explore all **39 multi-screen UI systems** & **36 interactive micro-motions** live at **[screenbench.dev/studio](https://screenbench.dev/studio/)**.
 
 | Waylight Mist | Color Bento | Gamify Arcade | Crystal Travel |
 | :---: | :---: | :---: | :---: |
@@ -131,7 +131,7 @@ screenbench mcp   [--dir ./design]           # Start stdio MCP server
 screenbench projects                         # List & inspect managed local projects
 screenbench styles                           # List all installed UI design systems
 screenbench update                           # Upgrade CLI to latest npm release
-screenbench activate <PRO-KEY>               # Unlock 14 Pro commercial styles offline
+screenbench activate <PRO-KEY>               # Unlock 15 Pro commercial styles offline
 ```
 
 ---
@@ -143,7 +143,7 @@ screenbench activate <PRO-KEY>               # Unlock 14 Pro commercial styles o
 | **Local Visual Workbench & 18 MCP Tools** | ✅ Included forever | ✅ Included forever |
 | **Click-to-Annotate (`C`) & Mobile QR** | ✅ Included | ✅ Included |
 | **Cloud Project Sync & Live Share** | **1 Cloud Project** | **20 Cloud Projects** |
-| **Multi-Screen UI Design Systems** | **24 Free Systems** | **All 38 Systems (+14 Flagship Commercial Pro)** |
+| **Multi-Screen UI Design Systems** | **24 Free Systems** | **All 39 Systems (+15 Flagship Commercial Pro)** |
 | **Native Physics Micro-Motions** | **8 Free Motions** | **All 36 Motions + AI Rebuild Prompts** |
 | **Pricing** | **Free / Open Source** | **One-Time Buyout** at [**screenbench.dev**](https://screenbench.dev/#pricing) |
 

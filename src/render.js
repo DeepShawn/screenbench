@@ -114,7 +114,7 @@ html.__ab-standalone .screen{width:390px!important;min-height:844px!important;ma
 .__ab-wb-bar a{height:26px;padding:0 12px;border-radius:999px;background:#E4C441;color:#111113;font-weight:700;font-size:12px;display:inline-flex;align-items:center;gap:4px;text-decoration:none}
 .__ab-wb-bar a:hover{opacity:.92}
 </style>
-<script>(()=>{try{if(window.self===window.top&&window.innerWidth>=520&&!location.search.includes('raw=1')){document.documentElement.classList.add('__ab-standalone');addEventListener('DOMContentLoaded',()=>{const en=localStorage.getItem('ab-lang')==='en';const b=document.createElement('div');b.className='__ab-wb-bar';b.innerHTML=en?'<span>ScreenBench Single Screen</span><a href="/#project">Open Full Multi-Screen Workbench (38 Styles / Annotate / QR) →</a>':'<span>ScreenBench 单屏预览</span><a href="/#project">打开完整多屏工作台（换风格 / 批注 / 扫码）→</a>';document.body.appendChild(b)});}}catch(_){}})()</script>`;
+<script>(()=>{try{if(window.self===window.top&&window.innerWidth>=520&&!location.search.includes('raw=1')){document.documentElement.classList.add('__ab-standalone');addEventListener('DOMContentLoaded',()=>{const en=localStorage.getItem('ab-lang')==='en';const b=document.createElement('div');b.className='__ab-wb-bar';b.innerHTML=en?'<span>ScreenBench Single Screen</span><a href="/#project">Open Full Multi-Screen Workbench (39 Styles / Annotate / QR) →</a>':'<span>ScreenBench 单屏预览</span><a href="/#project">打开完整多屏工作台（换风格 / 批注 / 扫码）→</a>';document.body.appendChild(b)});}}catch(_){}})()</script>`;
 
 export function renderScreen({ styleId, fragment, interactive = false, project = null }) {
   const raw = String(fragment).replace(/^\s*<!--\s*title:.*?-->\s*/, '');
