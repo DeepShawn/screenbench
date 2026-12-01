@@ -1,27 +1,54 @@
-<!-- title: 出行清单 -->
-<header class="appbar" style="background:transparent">
-  <div class="appbar-left"><button class="icon-btn"><i data-icon="chevron-left"></i></button></div>
-  <div class="appbar-title">行前准备</div>
-  <div class="appbar-right"><span class="tag">4 / 6</span></div>
+<!-- title: 活版印制坊 -->
+<header class="appbar" style="background:transparent;justify-content:space-between;padding:6px var(--pad) 0">
+  <div class="stack" style="--gap:2px">
+    <span class="zine-kicker">RISOGRAPH STUDIO</span>
+    <h1 class="zine-serif" style="font-size:22px;font-weight:800">双色孔版印制台</h1>
+  </div>
+  <span class="ink-seal">贰色套印</span>
 </header>
-<main class="page" style="gap:16px">
-  <div class="panel stack" style="background:#f7f8fa;--gap:12px">
-    <div class="spread"><span class="t-heading">必带证件与票据</span><span class="t-caption">出发倒计时 3 天</span></div>
-    <div class="list">
-      <div class="list-item"><div class="check is-on"></div><div class="list-main"><span class="list-title">护照与日本五年签</span><span class="list-sub">有效期至 2031 年</span></div></div>
-      <div class="list-item"><div class="check is-on"></div><div class="list-main"><span class="list-title">Visit Japan Web 二维码</span><span class="list-sub">已截图存入文件夹</span></div></div>
-      <div class="list-item"><div class="check is-on"></div><div class="list-main"><span class="list-title">Suica 西瓜卡充值</span><span class="list-sub">Apple Pay 余额 ¥5,000</span></div></div>
-      <div class="list-item"><div class="check is-on"></div><div class="list-main"><span class="list-title">日本 eSIM 流量卡</span><span class="list-sub">落地自动激活 · 10GB</span></div></div>
-      <div class="list-item"><div class="check"></div><div class="list-main"><span class="list-title">胶片相机 + 3 卷柯达 400</span><span class="list-sub">随身行李勿托运</span></div></div>
-      <div class="list-item"><div class="check"></div><div class="list-main"><span class="list-title">转换插头与充电宝</span><span class="list-sub">10000mAh 以内</span></div></div>
+
+<main class="page" style="gap:14px;padding-bottom:14px">
+  <div class="stamp-card stack" style="--gap:10px">
+    <div class="spread">
+      <b style="font-size:13.5px;color:var(--ink)">1 · 选择纸张基底肌理</b>
+      <span class="zine-kicker">PAPER STOCK</span>
+    </div>
+    <div class="grid-3" style="gap:8px">
+      <div class="opt-card is-active" style="padding:10px 8px;border-radius:8px;border:1.5px solid var(--ink);background:#fcfaf3;text-align:center;cursor:pointer">
+        <b style="font-size:12px;display:block">纯棉水彩纸</b>
+        <span style="font-size:10px;color:var(--muted)">300g · 粗纹</span>
+      </div>
+      <div class="opt-card" style="padding:10px 8px;border-radius:8px;border:1px solid var(--line);background:#f2ead7;text-align:center;cursor:pointer">
+        <b style="font-size:12px;display:block">越前手漉和纸</b>
+        <span style="font-size:10px;color:var(--muted)">180g · 云龙丝</span>
+      </div>
+      <div class="opt-card" style="padding:10px 8px;border-radius:8px;border:1px solid var(--line);background:#e3d7be;text-align:center;cursor:pointer">
+        <b style="font-size:12px;display:block">再生牛皮卡</b>
+        <span style="font-size:10px;color:var(--muted)">350g · 原浆</span>
+      </div>
     </div>
   </div>
-  <button class="btn btn-primary btn-block"><i data-icon="plus"></i>扫描新票据归档</button>
-</main>
-<div class="glass-dock-wrap">
-  <div class="glass-dock">
-    <button class="glass-dock-btn is-active"><i data-icon="grid"></i><span>网格</span></button>
-    <button class="glass-dock-btn"><i data-icon="list"></i><span>列表</span></button>
+
+  <div class="specimen-sheet stack" style="--gap:10px">
+    <div class="spread">
+      <b style="font-size:13.5px;color:var(--ink)">2 · 大豆油墨双色套准</b>
+      <span class="zine-kicker">OFFSET +0.5MM</span>
+    </div>
+    <div class="list">
+      <div class="list-item"><div class="check is-on"></div><div class="list-main"><span class="list-title">主版油墨 · 松烟墨绿</span><span class="list-sub">负责植物叶脉骨架与衬线正文</span></div></div>
+      <div class="list-item"><div class="check is-on"></div><div class="list-main"><span class="list-title">套色油墨 · 朱砂印泥红</span><span class="list-sub">负责落款方印、邮戳日期与坐标点</span></div></div>
+      <div class="list-item"><div class="check"></div><div class="list-main"><span class="list-title">四周压凹盲印边框</span><span class="list-sub">模拟铜版重压 0.4mm 凹陷阴影</span></div></div>
+    </div>
   </div>
-  <button class="glass-orb"><i data-icon="search"></i></button>
-</div>
+
+  <button class="btn btn-primary btn-block" style="height:46px;font-size:14px;font-weight:700">
+    印制第 042 号纸本标本卡 →
+  </button>
+</main>
+
+<nav class="paper-tabbar">
+  <a class="paper-tab"><i data-icon="book"></i><span>标本册</span></a>
+  <a class="paper-tab"><i data-icon="compass"></i><span>采风图</span></a>
+  <a class="paper-tab"><i data-icon="camera"></i><span>暗房</span></a>
+  <a class="paper-tab is-active"><i data-icon="bookmark"></i><span>印谱</span></a>
+</nav>

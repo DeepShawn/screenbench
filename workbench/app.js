@@ -487,7 +487,7 @@ function renderCloudEmptyState() {
       <ol class="steps">
         <li><b>${en ? '1 Free Cloud Project Included' : '免费版支持同步 1 个项目'}</b><span>${en ? 'Sign in for free to sync 1 multi-screen project (up to 8 screens) and generate a live share link.' : '免费登录官网账号即可同步 1 个多屏项目（最多 8 屏），一键生成免登录在线分享链接。'}</span></li>
         <li><b>${en ? '1-Click Sync from Local or Agent' : '本地工作台 / AI Agent 一键上传'}</b><span>${en ? 'Click "☁️ Sync Cloud" in your local workbench or ask your Agent to call sync_cloud_project.' : '在本地工作台点击「☁️ 同步云端」，或让 Cursor / Claude Code / Codex 调用 sync_cloud_project 即可上传。'}</span></li>
-        <li><b>${en ? 'Pro Expands to 20 Cloud Projects' : 'Pro 扩容至 20 个云端项目'}</b><span>${en ? 'Upgrade to Pro anytime for 20 cloud projects (12 screens each) plus all 38 commercial styles.' : '升级 Pro 可扩容至 20 个云端项目（单项目 12 屏），同时解锁全部 38 套商业风格源码。'}</span></li>
+        <li><b>${en ? 'Pro Expands to 20 Cloud Projects' : 'Pro 扩容至 20 个云端项目'}</b><span>${en ? 'Upgrade to Pro anytime for 20 cloud projects (12 screens each) plus all 38 commercial styles.' : '升级 Pro 可扩容至 20 个云端项目（单项目 12 屏），同时解锁全部 37 套商业风格源码。'}</span></li>
       </ol>
       <div class="cloud-empty-acts">
         <button type="button" class="cloud-cta-btn is-primary" data-cloud-act="signin">${en ? 'Sign in Free (1 Project)' : '免费登录开启云空间'}</button>
@@ -2657,7 +2657,6 @@ const STYLE_SCENE_EN = {
   fintech: 'Carbon Assets · Live Telemetry',
   pastelblock: 'Personal Ledger · Soft Wallet',
   neumorph: 'Smart Home · Tactile Controls',
-  plush: 'Crochet Craft · Knit Studio',
   volt: 'Strength Coaching · HIIT Tracker',
   pureai: 'AI Coding Agent · Workspace',
   gamify: 'Pour-Over Ranks · Blind Tasting',
@@ -2781,13 +2780,13 @@ function applyWorkbenchLang(nextLang) {
   if ($('#proPerks')) {
     $('#proPerks').innerHTML = en
       ? [
-          '<li>✓ All 38 multi-screen UI systems (13 Pro)</li>',
+          '<li>✓ All 37 multi-screen UI systems (13 Pro)</li>',
           '<li>✓ All 36 native micro-motions</li>',
           '<li>✓ Expand to 20 cloud projects (Free: 1)</li>',
           '<li>✓ Offline CLI & MCP activation (2 devices)</li>',
         ].join('')
       : [
-          '<li>✓ 全部 38 套多屏设计系统（含 13 套商业 Pro）</li>',
+          '<li>✓ 全部 37 套多屏设计系统（含 13 套商业 Pro）</li>',
           '<li>✓ 全部 36 个原生微交互动效</li>',
           '<li>✓ 扩容至 20 个官网云端项目空间（免费版 1 个）</li>',
           '<li>✓ 支持 2 台个人设备 CLI / MCP 离线激活</li>',

@@ -1,145 +1,258 @@
-/* Tactile Paper — translucent frosted folders, peeking paper slips, die-cut stickers, liquid glass dock */
+/* Paper Specimen — cotton rag paper, washi-tape mounts, perforated stamp edges, risograph vermilion & moss ink */
 :root {
-  --bg: #ffffff;
-  --surface: #f4f5f7;
-  --surface-2: #eceef2;
-  --ink: #111318;
-  --ink-2: #525866;
-  --muted: #8a909e;
-  --line: rgba(17,19,24,.08);
-  --accent: #111318;
-  --accent-ink: #ffffff;
-  --accent-soft: #f0f1f4;
-  --accent-text: #111318;
+  --bg: #f7f3e8;
+  --surface: #fcfaf3;
+  --surface-2: #ede6d3;
+  --ink: #1e1c18;
+  --ink-2: #544f44;
+  --muted: #8a8272;
+  --line: rgba(30, 28, 24, 0.12);
+  --accent: #2d4c3e;
+  --accent-ink: #fcfaf3;
+  --accent-soft: #e4ece6;
+  --accent-text: #2d4c3e;
+  --vermilion: #c84b31;
+  --vermilion-soft: rgba(200, 75, 49, 0.11);
+  --ochre: #d49b38;
   --pad: 18px;
   --card-pad: 16px;
-  --section-gap: 16px;
-  --radius: 22px;
-  --radius-btn: 999px;
-  --radius-chip: 999px;
-  --radius-input: 16px;
-  --card-border: 1px solid rgba(17,19,24,.06);
-  --line-style: solid;
-  --font: -apple-system, 'SF Pro Text', 'PingFang SC', sans-serif;
-  --font-heading: -apple-system, 'SF Pro Display', 'PingFang SC', sans-serif;
-  --heading-weight: 600;
-  --display-weight: 700;
+  --section-gap: 15px;
+  --radius: 14px;
+  --radius-btn: 10px;
+  --radius-chip: 6px;
+  --radius-input: 10px;
+  --card-border: 1px solid rgba(30, 28, 24, 0.13);
+  --line-style: dashed;
+  --font: 'Georgia', 'Songti SC', 'STSong', -apple-system, 'PingFang SC', serif;
+  --font-heading: 'Georgia', 'Songti SC', 'STSong', -apple-system, 'PingFang SC', serif;
+  --font-display: 'Georgia', 'Songti SC', 'STSong', serif;
+  --font-sans: -apple-system, 'SF Pro Text', 'PingFang SC', sans-serif;
+  --heading-weight: 700;
+  --display-weight: 800;
   --title-size: 24px;
   --heading-size: 16px;
-  --shadow: 0 10px 26px -14px rgba(15,20,30,.14);
-  --shadow-lg: 0 18px 40px -16px rgba(15,20,30,.22);
-  --font-display: -apple-system, 'SF Pro Display', 'PingFang SC', sans-serif;
-  --font-sans: -apple-system, 'SF Pro Text', 'PingFang SC', sans-serif;
+  --shadow: 0 6px 18px -10px rgba(38, 32, 20, 0.18), 0 1px 0 rgba(30, 28, 24, 0.06);
+  --shadow-lg: 0 16px 34px -14px rgba(38, 32, 20, 0.26);
 }
 
-.folder-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 16px; }
-.folder-item { display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: pointer; transition: transform .35s var(--spring); }
-.folder-item:active { transform: scale(.96); }
-.folder-box {
-  position: relative; width: 100%; aspect-ratio: 1.06;
-  display: flex; align-items: flex-end; justify-content: center;
-}
-.folder-back {
-  position: absolute; inset: 12px 6px 8px;
-  border-radius: 18px 18px 16px 16px;
-  background: linear-gradient(180deg, #e7e9ee 0%, #dcdfe6 100%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.7);
-}
-.folder-back::before {
-  content: ''; position: absolute; top: -8px; left: 0; width: 46%; height: 14px;
-  border-radius: 10px 10px 0 0; background: #e5e7ec;
-}
-.paper-slip {
-  position: absolute; width: 66%; height: 64%; top: 4px; border-radius: 10px;
-  box-shadow: 0 4px 12px rgba(0,0,0,.09);
-  border: 1px solid rgba(255,255,255,.8);
-  padding: 6px 8px; font-size: 9px; font-weight: 700; color: rgba(0,0,0,.55);
-  transition: transform .35s var(--spring);
-}
-.paper-slip.s1 { left: 10%; transform: rotate(-6deg); background: #fff; }
-.paper-slip.s2 { right: 8%; top: 8px; transform: rotate(5deg); background: #f8da85; }
-.paper-slip.s-mint { background: #c9f0db; }
-.paper-slip.s-coral { background: #fbc3b9; }
-.paper-slip.s-sky { background: #cde4ff; }
-.folder-item:hover .paper-slip.s1 { transform: rotate(-9deg) translateY(-5px); }
-.folder-item:hover .paper-slip.s2 { transform: rotate(8deg) translateY(-6px); }
-
-.folder-front {
-  position: relative; z-index: 2; width: 100%; height: 74%;
-  border-radius: 20px;
-  background: linear-gradient(180deg, rgba(247,248,250,.76) 0%, rgba(232,235,240,.86) 100%);
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  border: 1px solid rgba(255,255,255,.85);
-  box-shadow: 0 12px 24px -12px rgba(15,20,30,.18), inset 0 1px 0 rgba(255,255,255,.95);
-}
-.folder-sig {
-  position: absolute; left: 12px; bottom: 10px;
-  font-family: Georgia, serif; font-style: italic; font-size: 11px; color: rgba(52,96,220,.45);
-}
-.sticker {
-  position: absolute; right: 10px; bottom: 10px; z-index: 3;
-  width: 38px; height: 38px; border-radius: 12px;
-  display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff;
-  border: 3px solid #fff;
-  box-shadow: 0 6px 14px rgba(0,0,0,.16);
-  transform: rotate(-6deg);
-}
-.folder-label { font-size: 13px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 6px; }
-.folder-count { font-size: 11px; font-weight: 600; color: var(--muted); background: var(--surface); padding: 1px 7px; border-radius: 999px; }
-
-.glass-dock-wrap {
-  position: sticky; bottom: 16px; z-index: 30;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 18px; margin-top: auto; pointer-events: none;
-}
-.glass-dock {
-  pointer-events: auto; display: flex; align-items: center; gap: 4px;
-  padding: 5px; border-radius: 999px;
-  background: rgba(255,255,255,.72);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255,255,255,.9);
-  box-shadow: 0 14px 32px -10px rgba(15,20,30,.22), inset 0 1px 0 rgba(255,255,255,.95);
-}
-.glass-dock-btn {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 6px 18px; border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--ink-2);
-}
-.glass-dock-btn.is-active { background: rgba(255,255,255,.92); color: var(--ink); box-shadow: 0 3px 10px rgba(0,0,0,.08); }
-.glass-orb {
-  pointer-events: auto; width: 48px; height: 48px; border-radius: 999px;
-  display: grid; place-items: center;
-  background: rgba(255,255,255,.75);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255,255,255,.92);
-  box-shadow: 0 14px 32px -10px rgba(15,20,30,.22), inset 0 1px 0 #fff;
+.screen {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(rgba(30, 28, 24, 0.035) 1px, transparent 0),
+    linear-gradient(180deg, rgba(255, 253, 246, 0.5) 0%, rgba(237, 230, 211, 0.35) 100%);
+  background-size: 14px 14px, 100% 100%;
+  font-family: var(--font-sans);
 }
 
-.doc-sheet {
-  background: #f5d27a; color: #161512; border-radius: 6px; padding: 18px;
-  box-shadow: 0 24px 50px -16px rgba(15,20,30,.32);
-  display: flex; flex-direction: column; gap: 14px;
-}
-.radial-fab {
-  width: 44px; height: 44px; border-radius: 999px; background: #fff;
-  display: grid; place-items: center; color: var(--ink);
-  box-shadow: 0 10px 24px -6px rgba(15,20,30,.2);
+.zine-kicker {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
-/* ---- 通用项目换肤规则（拟物磨砂纸感 + 液态玻璃底栏） ---- */
+.zine-serif {
+  font-family: 'Georgia', 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+}
+
+.ink-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  border: 1.5px solid var(--vermilion);
+  border-radius: 4px;
+  color: var(--vermilion);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  transform: rotate(-3deg);
+  background: rgba(200, 75, 49, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(200, 75, 49, 0.18);
+}
+
+.index-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1.5px solid var(--ink);
+  padding-bottom: 0;
+}
+.index-tab {
+  padding: 6px 11px 7px;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid rgba(30, 28, 24, 0.16);
+  border-bottom: none;
+  background: var(--surface-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.index-tab.is-active {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+
+/* Specimen mount card with translucent Japanese washi tape */
+.specimen-sheet {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid rgba(30, 28, 24, 0.15);
+  border-radius: 6px;
+  padding: 16px;
+  box-shadow: 0 10px 24px -14px rgba(36, 30, 18, 0.28), 3px 4px 0 var(--surface-2);
+}
+
+.washi-tape {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 78px;
+  height: 18px;
+  transform: translateX(-50%) rotate(-2.2deg);
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(212, 155, 56, 0.36),
+    rgba(212, 155, 56, 0.36) 5px,
+    rgba(235, 210, 150, 0.46) 5px,
+    rgba(235, 210, 150, 0.46) 10px
+  );
+  border-left: 1.5px dotted rgba(30, 28, 24, 0.18);
+  border-right: 1.5px dotted rgba(30, 28, 24, 0.18);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.07);
+  z-index: 3;
+}
+.washi-tape.is-moss {
+  background: rgba(45, 76, 62, 0.24);
+  transform: translateX(-50%) rotate(2deg);
+}
+
+.pressed-frame {
+  position: relative;
+  background: linear-gradient(180deg, #f5f0e2 0%, #ebe3ce 100%);
+  border: 1px solid rgba(30, 28, 24, 0.12);
+  border-radius: 4px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Perforated postage / tear-off ticket card */
+.stamp-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid rgba(30, 28, 24, 0.15);
+  border-radius: 8px;
+  padding: 13px 15px;
+  box-shadow: 0 4px 12px -6px rgba(36, 30, 18, 0.16);
+}
+.perf-divider {
+  border-top: 1.5px dashed rgba(30, 28, 24, 0.2);
+  margin: 10px 0;
+}
+
+.binder-holes {
+  display: flex;
+  justify-content: space-around;
+  padding: 4px 20px 8px;
+}
+.binder-holes i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1.5px solid rgba(30, 28, 24, 0.22);
+  box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.14);
+}
+
+/* 35mm Archival Contact Strip */
+.film-strip {
+  background: #201e1a;
+  color: #f4efe3;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.film-sprockets {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+.film-sprockets i {
+  width: 9px;
+  height: 5px;
+  border-radius: 1.5px;
+  background: rgba(247, 243, 232, 0.26);
+}
+
+/* Stitched Cotton Paper Bottom Bar */
+.paper-tabbar {
+  margin-top: auto;
+  background: var(--surface);
+  border-top: 1.5px solid rgba(30, 28, 24, 0.16);
+  box-shadow: 0 -6px 20px -12px rgba(30, 28, 24, 0.16);
+  padding: 8px 12px 22px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.paper-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 4px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.paper-tab .icon { width: 19px; height: 19px; }
+.paper-tab.is-active {
+  color: var(--ink);
+  background: var(--surface-2);
+  font-weight: 700;
+}
+.paper-tab.is-active::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--vermilion);
+  position: absolute;
+  top: 4px;
+  right: 18px;
+}
+
+/* Generic skin tokens */
 :root {
-  --tabbar-bg: rgba(255,255,255,.74);
-  --tab-active: #111318;
-  --chip-bg: #f4f5f7;
-  --chip-active-bg: #111318;
-  --chip-active-ink: #ffffff;
-  --tag-bg: #f5d27a;
-  --tag-ink: #161512;
-  --cart-bg: #111318;
-  --cart-ink: #ffffff;
+  --tabbar-bg: #fcfaf3;
+  --tab-active: #2d4c3e;
+  --chip-bg: #ede6d3;
+  --chip-active-bg: #1e1c18;
+  --chip-active-ink: #fcfaf3;
+  --tag-bg: rgba(200, 75, 49, 0.12);
+  --tag-ink: #c84b31;
+  --cart-bg: #2d4c3e;
+  --cart-ink: #fcfaf3;
 }
-.card, .panel { background: linear-gradient(180deg, rgba(247,248,250,.85), rgba(236,239,244,.9)); border: 1px solid rgba(255,255,255,.95); box-shadow: 0 12px 24px -14px rgba(15,20,30,.18), inset 0 1px 0 #fff; }
-.quick-ic { background: #f5d27a; border: 3px solid #fff; box-shadow: 0 6px 14px rgba(0,0,0,.12); border-radius: 14px; color: #111318; }
-.tabbar { margin: 0 16px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.95); padding: 8px 8px 10px; box-shadow: 0 14px 32px -10px rgba(15,20,30,.22); }
+.card, .panel {
+  background: var(--surface);
+  border: 1px solid rgba(30, 28, 24, 0.14);
+  box-shadow: 2px 3px 0 var(--surface-2);
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 8px;
+  box-shadow: 0 4px 0 #1b3127;
+}

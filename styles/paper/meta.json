@@ -1,1 +1,1 @@
-{ "name": "拟物纸感", "en": "Tactile Paper", "category": "材质", "scene": "行程档案 · 票据箱", "order": 9, "summary": "半透明磨砂文件夹 + 探出彩页票据 + 白边贴纸徽章 + 液态玻璃悬浮底栏。", "swatch": ["#ffffff", "#eceef0", "#f6d379"] }
+{ "name": "纸本标本", "en": "Paper Specimen", "category": "材质", "scene": "植物采风 · 活版手账", "order": 9, "summary": "纯棉肌理纸张 + 和纸胶带拼贴 + 邮票齿孔撕线 + 朱砂活版印章与底栏。", "swatch": ["#f7f3e8", "#2d4c3e", "#c84b31"] }

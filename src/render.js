@@ -11,7 +11,7 @@ const ck=t.closest('.check');if(ck){ck.classList.toggle('is-on');if(ck.classList
 const fav=t.closest('.img-fav');if(fav){fav.classList.toggle('is-liked');return}
 const duo=t.closest('.duo-tile');if(duo){duo.classList.toggle('is-picked');return}
 const seg=t.closest('.segmented > *');if(seg){[...seg.parentElement.children].forEach(n=>n.classList.toggle('is-active',n===seg));return}
-for(const cls of ['.chip','.opt-card','.tab','.plush-tab','.volt-tab','.aurora-tab','.optic-tab','.neu-tab','.wl-tab','.wl-day','.sv-tab','.black-dock-btn','.glass-dock-btn','.duo-nav-btn','.range-pill','.cat-sq','.day-col','.week-day']){
+for(const cls of ['.chip','.opt-card','.tab','.paper-tab','.volt-tab','.aurora-tab','.optic-tab','.neu-tab','.wl-tab','.wl-day','.sv-tab','.black-dock-btn','.glass-dock-btn','.duo-nav-btn','.range-pill','.cat-sq','.day-col','.week-day']){
   const el=t.closest(cls);if(el&&el.parentElement){[...el.parentElement.querySelectorAll(cls)].forEach(n=>n.classList.toggle('is-active',n===el));return}
 }
 const stBtn=t.closest('.stepper > button');if(stBtn){const sp=stBtn.parentElement.querySelector('span');if(sp){const v=parseInt(sp.textContent,10)||1;const isPlus=stBtn===stBtn.parentElement.lastElementChild;sp.textContent=String(Math.max(1,v+(isPlus?1:-1)));sp.classList.remove('is-pop');void sp.offsetWidth;sp.classList.add('is-pop')}return}
