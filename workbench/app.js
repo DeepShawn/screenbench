@@ -566,6 +566,8 @@ function render() {
   $('#detailBar').hidden = view !== 'detail' && view !== 'share';
   $('#projBar').hidden = IS_PUBLIC_DEMO ? !(view === 'project' && Boolean(currentUser) && cloudProjects.length > 0) : (view !== 'project' && view !== 'system');
   $('#zoomWrap').hidden = !isRail;
+  $('#canvasBar').hidden = !isRail;
+  if (!isRail) { exitLive(); if ($('#zoomMenu')) $('#zoomMenu').hidden = true; }
   $('#commentBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
   $('#qrBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
   $('#fbBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
@@ -1494,28 +1496,46 @@ $('#compGrid').addEventListener('click', async (e) => {
   toast(abLang === 'en' ? 'Component tag copied ✓' : '组件引用代码已复制');
 });
 
-/* ---------- multi-screen rail ---------- */
+/* ---------- multi-screen canvas: frames ---------- */
+const pad2 = (n) => String(n).padStart(2, '0');
+function frameEntryBySource(src) {
+  return [...frames.entries()].find(([, f]) => f.iframe?.contentWindow === src) || null;
+}
+function frameByScreen(name) {
+  return [...frames.values()].find((f) => f.screenName === name) || null;
+}
+
 function makeFrame(s) {
   const el = document.createElement('article');
   el.className = 'phone';
   el.dataset.name = s.name;
   el.innerHTML = `<div class="device"><div class="bezel"><iframe sandbox="allow-scripts" title="${esc(s.title)}" loading="lazy"></iframe></div></div>
-    <div class="cap"><span class="num"></span><span class="ttl"></span><span class="pins"></span><button class="cap-copy" type="button">复制此屏给 AI</button><button class="cap-btn" type="button">整屏批注</button></div>`;
-  const iframe = el.querySelector('iframe');
-  iframe.addEventListener('load', () => {
-    const entry = [...frames.entries()].find(([, v]) => v.iframe === iframe);
+    <div class="cap"><span class="num"></span><span class="ttl"></span><button class="pins" type="button"></button><button class="cap-live" type="button">交互</button><button class="cap-copy" type="button">复制此屏给 AI</button><button class="cap-btn" type="button">整屏批注</button></div>`;
+  const obj = { el, iframe: el.querySelector('iframe'), src: '' };
+  // iframes get recreated inside .bezel, so listen for load in the capture phase on the article itself
+  el.addEventListener('load', (e) => {
+    if (e.target?.tagName !== 'IFRAME') return;
+    const entry = [...frames.entries()].find(([, v]) => v.el === el);
     if (entry) syncFrame(entry[0]);
+  }, true);
+  el.querySelector('.cap-btn').addEventListener('click', () => {
+    openComposer({ screen: el.dataset.name, selector: null, target: '整屏', snippet: '', chain: [], rect: null });
   });
-  el.querySelector('.cap-btn').addEventListener('click', () => openComposer({ screen: el.dataset.name, selector: null, target: '整屏', snippet: '' }));
   el.querySelector('.cap-copy').addEventListener('click', () => {
     const sid = el.dataset.styleId;
     if (sid) copyStylePrompt(sid, el.dataset.name);
   });
-  return { el, iframe, src: '' };
+  el.querySelector('.cap-live').addEventListener('click', () => (el.classList.contains('is-live') ? exitLive() : setLive(el)));
+  el.querySelector('.pins').addEventListener('click', () => {
+    fbTab = 'open';
+    setDrawer(true);
+    renderFeedback();
+  });
+  return obj;
 }
 
 function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
-  const rail = $('#rail');
+  const rail = railEl;
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   const projKey = cloudKey || (isProject ? encodeURIComponent(state?.dir || 'default') : 'sc');
   const keys = list.map((s) => `${projKey}:${styleId}:${s.name}`);
@@ -1530,15 +1550,16 @@ function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
     if (rail.children[i] !== f.el) rail.insertBefore(f.el, rail.children[i] || null);
     f.el.style.setProperty('--i', i);
     f.el.dataset.styleId = styleId;
-    f.el.querySelector('.num').textContent = String(i + 1).padStart(2, '0');
+    f.el.querySelector('.num').textContent = pad2(i + 1);
     const dispTitle = en && isShowcase ? humanizeScreenSlug(s.name) : s.title;
     f.el.querySelector('.ttl').textContent = dispTitle;
     const capBtn = f.el.querySelector('.cap-btn');
     const capCopy = f.el.querySelector('.cap-copy');
+    const capLive = f.el.querySelector('.cap-live');
     capBtn.hidden = !isProject;
-    capBtn.textContent = en ? 'Annotate Screen' : '整屏批注';
+    capBtn.textContent = en ? 'Annotate' : '整屏批注';
     capCopy.hidden = !isShowcase;
-    capCopy.textContent = en ? 'Copy Screen for AI' : '复制此屏给 AI';
+    capCopy.textContent = en ? 'Copy for AI' : '复制此屏给 AI';
     const open = isProject ? state.feedback.filter((x) => !x.resolved && x.screen === s.name).length : 0;
     f.el.querySelector('.pins').textContent = open ? (en ? `${open} notes` : `${open} 条批注`) : '';
     const bezel = f.el.querySelector('.bezel');
@@ -1553,7 +1574,7 @@ function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
     } else if (s.previewImg) {
       if (f.src !== s.previewImg) {
         f.src = s.previewImg;
-        bezel.innerHTML = `<img class="preview-shot" src="${esc(s.previewImg)}" loading="lazy" alt="${esc(s.title)}">`;
+        bezel.innerHTML = `<img class="preview-shot" src="${esc(s.previewImg)}" loading="lazy" draggable="false" alt="${esc(s.title)}">`;
         f.iframe = null;
       }
     } else {
@@ -1572,9 +1593,15 @@ function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
         syncFrame(key, s.name);
       }
     }
+    capLive.hidden = !f.iframe;
+    capLive.textContent = f.el.classList.contains('is-live') ? (en ? 'Exit' : '退出交互') : (en ? 'Interact' : '交互');
   });
   $('#empty').hidden = list.length > 0;
   $('#rail').hidden = list.length === 0;
+  updateRailLayout(list.length);
+  const ck = isProject ? `proj:${state?.dir || ''}` : cloudKey ? cloudKey.split(':').slice(0, 2).join(':') : `sc:${styleId}`;
+  renderCanvasBar(list, isProject);
+  syncCanvasKey(ck, isProject, list.length);
   if (changed) flash(changed);
 }
 
@@ -1582,7 +1609,9 @@ function syncFrame(key, name) {
   const f = frames.get(key);
   if (!f?.iframe?.contentWindow || !state || view !== 'project') return;
   const screenName = name || f.screenName || key.split(':').slice(2).join(':');
-  const items = state.feedback.filter((x) => !x.resolved && x.screen === screenName && x.selector).map((x) => ({ selector: x.selector, n: x.id }));
+  const items = state.feedback
+    .filter((x) => !x.resolved && x.screen === screenName && x.selector)
+    .map((x) => ({ selector: x.selector, n: x.id, text: String(x.text || '').slice(0, 160) }));
   f.iframe.contentWindow.postMessage({ __ab: 'mode', on: commenting }, '*');
   f.iframe.contentWindow.postMessage({ __ab: 'pins', items }, '*');
 }
@@ -1590,109 +1619,394 @@ const syncAll = () => { for (const k of frames.keys()) syncFrame(k); };
 
 function flash(f) {
   f.el.classList.add('is-new');
-  f.el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  const i = [...railEl.children].indexOf(f.el);
+  if (i >= 0 && !isPhoneVisible(f.el)) panToScreen(i, true);
   setTimeout(() => f.el.classList.remove('is-new'), 1800);
 }
 
-/* ---------- zoom & smooth canvas pan (Figma-style grab / wheel / pinch) ---------- */
-function setZoom(next) {
-  zoom = Math.max(0.35, Math.min(1.25, +Number(next).toFixed(3)));
-  applyZoom();
-}
-function applyZoom() {
-  document.documentElement.style.setProperty('--z', zoom);
-  $('#zoomVal').textContent = `${Math.round(zoom * 100)}%`;
-  localStorage.setItem('ab-zoom', zoom);
-}
-$('#zoomIn').addEventListener('click', () => setZoom(zoom + 0.1));
-$('#zoomOut').addEventListener('click', () => setZoom(zoom - 0.1));
-$('#zoomVal')?.addEventListener('dblclick', () => setZoom(0.7));
+/* ---------- infinite canvas camera (Figma-style pan / zoom-to-cursor / fit) ---------- */
+const stageEl = $('#stage');
+const railEl = $('#rail');
+const Z_MIN = 0.08;
+const Z_MAX = 2;
+const cam = { x: 0, y: 0, z: zoom };
+let camKey = '';
+let camFitted = false;
+let camAnimRaf = 0;
+let camSaveTimer = 0;
+let camCurRaf = 0;
+let curScreenIdx = -1;
+let railCount = 0;
+let railLayout = localStorage.getItem('ab-rail-layout') === 'grid' ? 'grid' : 'row';
 
-// Smooth canvas panning & wheel/pinch support across #stage and embedded phone iframes
+const clampZ = (z) => Math.max(Z_MIN, Math.min(Z_MAX, z));
+const isRailActive = () => document.body.classList.contains('is-rail-view') && !railEl.hidden && railEl.children.length > 0;
+
+function applyCam() {
+  zoom = cam.z;
+  railEl.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.z})`;
+  railEl.style.setProperty('--z', cam.z);
+  let g = 24 * cam.z;
+  while (g < 12) g *= 4;
+  stageEl.style.setProperty('--grid', `${g}px`);
+  stageEl.style.setProperty('--bgx', `${cam.x % g}px`);
+  stageEl.style.setProperty('--bgy', `${cam.y % g}px`);
+  const zv = $('#zoomVal');
+  if (zv) zv.textContent = `${Math.round(cam.z * 100)}%`;
+  localStorage.setItem('ab-zoom', String(cam.z));
+  clearTimeout(camSaveTimer);
+  camSaveTimer = setTimeout(() => {
+    if (camKey) localStorage.setItem(`ab-cam:${camKey}`, JSON.stringify({ x: cam.x, y: cam.y, z: cam.z }));
+  }, 300);
+  if (!camCurRaf) camCurRaf = requestAnimationFrame(() => { camCurRaf = 0; updateCurrentScreen(); });
+  if (pending && !$('#composer').hidden) positionComposer();
+}
+function applyZoom() { applyCam(); }
+
+function stopCamAnim() {
+  if (camAnimRaf) { cancelAnimationFrame(camAnimRaf); camAnimRaf = 0; }
+}
+function animateCam(target, dur = 320) {
+  stopCamAnim();
+  const from = { ...cam };
+  const t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    cam.x = from.x + (target.x - from.x) * e;
+    cam.y = from.y + (target.y - from.y) * e;
+    cam.z = from.z + (target.z - from.z) * e;
+    applyCam();
+    camAnimRaf = k < 1 ? requestAnimationFrame(step) : 0;
+  };
+  camAnimRaf = requestAnimationFrame(step);
+}
+function setCam(target, animate) {
+  if (animate) animateCam(target);
+  else { stopCamAnim(); Object.assign(cam, target); applyCam(); }
+}
+
+function zoomAt(clientX, clientY, nextZ, animate = false) {
+  const r = stageEl.getBoundingClientRect();
+  const sx = clientX - r.left;
+  const sy = clientY - r.top;
+  const z2 = clampZ(nextZ);
+  const k = z2 / cam.z;
+  camFitted = false;
+  setCam({ x: sx - (sx - cam.x) * k, y: sy - (sy - cam.y) * k, z: z2 }, animate);
+}
+function setZoom(next, animate = true) {
+  const r = stageEl.getBoundingClientRect();
+  zoomAt(r.left + r.width / 2, r.top + r.height / 2, next, animate);
+}
+
+function viewportPad() {
+  const narrow = innerWidth <= 680;
+  const drawerOpen = !$('#drawer').hidden && !narrow;
+  return { t: narrow ? 52 : 70, b: narrow ? 76 : 92, l: narrow ? 20 : 56, r: (narrow ? 20 : 56) + (drawerOpen ? 360 : 0) };
+}
+function camForBox(box, maxZ = 1) {
+  const p = viewportPad();
+  const vw = Math.max(80, stageEl.clientWidth - p.l - p.r);
+  const vh = Math.max(80, stageEl.clientHeight - p.t - p.b);
+  const z = clampZ(Math.min(vw / box.w, vh / box.h, maxZ));
+  return { x: p.l + (vw - box.w * z) / 2 - box.x * z, y: p.t + (vh - box.h * z) / 2 - box.y * z, z };
+}
+function fitAll(animate = true) {
+  if (!railEl.children.length || railEl.hidden) return;
+  setCam(camForBox({ x: 0, y: 0, w: railEl.offsetWidth, h: railEl.offsetHeight }, 1), animate);
+  camFitted = true;
+}
+function phoneBox(el) {
+  return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth || 414, h: 868 };
+}
+function focusScreen(i, animate = true) {
+  const el = railEl.children[i];
+  if (!el) return;
+  curScreenIdx = -1;
+  setCam(camForBox(phoneBox(el), 1), animate);
+  camFitted = false;
+}
+function panToScreen(i, animate = true) {
+  const el = railEl.children[i];
+  if (!el) return;
+  const b = phoneBox(el);
+  const p = viewportPad();
+  const vw = stageEl.clientWidth - p.l - p.r;
+  const vh = stageEl.clientHeight - p.t - p.b;
+  const z = b.h * cam.z > vh * 1.02 ? camForBox(b, 1).z : cam.z;
+  setCam({ x: p.l + vw / 2 - (b.x + b.w / 2) * z, y: p.t + vh / 2 - (b.y + b.h / 2) * z, z }, animate);
+  camFitted = false;
+}
+function isPhoneVisible(el) {
+  const b = phoneBox(el);
+  const x0 = cam.x + b.x * cam.z;
+  const y0 = cam.y + b.y * cam.z;
+  return x0 >= 0 && y0 >= 0 && x0 + b.w * cam.z <= stageEl.clientWidth && y0 + b.h * cam.z <= stageEl.clientHeight;
+}
+function updateCurrentScreen() {
+  if (!isRailActive()) return;
+  const vp = viewportPad();
+  const wx = ((vp.l + (stageEl.clientWidth - vp.r)) / 2 - cam.x) / cam.z;
+  const wy = ((vp.t + (stageEl.clientHeight - vp.b)) / 2 - cam.y) / cam.z;
+  let best = 0;
+  let bestD = Infinity;
+  [...railEl.children].forEach((el, i) => {
+    const d = Math.hypot(el.offsetLeft + 207 - wx, el.offsetTop + 434 - wy);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  if (best === curScreenIdx) return;
+  curScreenIdx = best;
+  [...railEl.children].forEach((el, i) => el.classList.toggle('is-current', i === best));
+  const chips = $('#cbChips');
+  chips?.querySelectorAll('.cb-chip').forEach((c, i) => c.classList.toggle('is-on', i === best));
+  const on = chips?.children[best];
+  if (on) {
+    const l = on.offsetLeft;
+    const r = l + on.offsetWidth;
+    if (l < chips.scrollLeft) chips.scrollLeft = l - 6;
+    else if (r > chips.scrollLeft + chips.clientWidth) chips.scrollLeft = r - chips.clientWidth + 6;
+  }
+}
+
+function gridCols(n) {
+  if (n <= 5) return n;
+  if (n <= 12) return Math.min(6, Math.ceil(n / 2));
+  return Math.ceil(Math.sqrt(n * 2));
+}
+function updateRailLayout(n) {
+  railCount = n;
+  const isGrid = railLayout === 'grid' && n > 1;
+  railEl.classList.toggle('is-grid', isGrid);
+  railEl.style.setProperty('--cols', gridCols(n));
+  $('#cbLayout')?.querySelectorAll('button').forEach((b) => b.classList.toggle('is-on', b.dataset.l === railLayout));
+}
+
+function syncCanvasKey(key, isProject, count) {
+  if (key === camKey) return;
+  camKey = key;
+  curScreenIdx = -1;
+  exitLive();
+  let saved = null;
+  if (isProject) {
+    try { saved = JSON.parse(localStorage.getItem(`ab-cam:${key}`) || 'null'); } catch {}
+  }
+  requestAnimationFrame(() => {
+    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) && Number.isFinite(saved.z)) {
+      setCam({ x: saved.x, y: saved.y, z: clampZ(saved.z) }, false);
+      camFitted = false;
+      // Saved camera no longer shows anything (window resized / screens removed) -> refit
+      const w = railEl.offsetWidth * cam.z;
+      const h = railEl.offsetHeight * cam.z;
+      if (cam.x > stageEl.clientWidth - 40 || cam.y > stageEl.clientHeight - 40 || cam.x + w < 40 || cam.y + h < 40) fitAll(false);
+    } else if (innerWidth <= 680 && count > 1) {
+      focusScreen(0, false);
+    } else {
+      fitAll(false);
+    }
+    updateCurrentScreen();
+  });
+}
+
+let cbSig = '';
+function renderCanvasBar(list, isProject) {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const notesBy = {};
+  if (isProject) for (const f of state.feedback || []) if (!f.resolved) notesBy[f.screen] = (notesBy[f.screen] || 0) + 1;
+  const sig = `${en}|${list.map((s) => `${s.name}:${s.title}:${notesBy[s.name] || 0}`).join('|')}`;
+  if (sig === cbSig) return;
+  cbSig = sig;
+  $('#cbChips').innerHTML = list
+    .map((s, i) => `<button class="cb-chip${notesBy[s.name] ? ' has-notes' : ''}${i === curScreenIdx ? ' is-on' : ''}" type="button" data-i="${i}" title="${esc(s.title || s.name)}">${pad2(i + 1)}</button>`)
+    .join('');
+  $('#cbTip').textContent = en ? 'Drag to pan · ⌘/Ctrl + scroll to zoom · Double-click a phone to interact' : '拖拽平移 · ⌘/Ctrl + 滚轮缩放 · 双击手机可交互';
+  $('#cbFitTxt').textContent = en ? 'Fit' : '适应';
+}
+$('#cbChips').addEventListener('click', (e) => {
+  const b = e.target.closest('.cb-chip');
+  if (b) focusScreen(Number(b.dataset.i));
+});
+$('#cbPrev').addEventListener('click', () => panToScreen(Math.max(0, (curScreenIdx < 0 ? 0 : curScreenIdx) - 1)));
+$('#cbNext').addEventListener('click', () => panToScreen(Math.min(railCount - 1, (curScreenIdx < 0 ? 0 : curScreenIdx) + 1)));
+$('#cbFit').addEventListener('click', () => fitAll(true));
+$('#cbLayout').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-l]');
+  if (!b || b.dataset.l === railLayout) return;
+  railLayout = b.dataset.l;
+  localStorage.setItem('ab-rail-layout', railLayout);
+  updateRailLayout(railCount);
+  requestAnimationFrame(() => fitAll(true));
+});
+
+/* zoom controls + menu */
+$('#zoomIn').addEventListener('click', () => setZoom(cam.z * 1.25));
+$('#zoomOut').addEventListener('click', () => setZoom(cam.z / 1.25));
+$('#zoomVal').addEventListener('click', (e) => {
+  e.stopPropagation();
+  $('#zoomMenu').hidden = !$('#zoomMenu').hidden;
+});
+$('#zoomMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-zm]');
+  if (!b) return;
+  $('#zoomMenu').hidden = true;
+  const v = b.dataset.zm;
+  if (v === 'fit') fitAll(true);
+  else if (v === 'focus') focusScreen(Math.max(0, curScreenIdx));
+  else setZoom(Number(v));
+});
+document.addEventListener('click', (e) => {
+  if (!$('#zoomMenu').hidden && !e.target.closest('#zoomWrap')) $('#zoomMenu').hidden = true;
+});
+window.addEventListener('resize', () => {
+  if (!isRailActive()) return;
+  if (camFitted) {
+    if (innerWidth <= 680 && railCount > 1) focusScreen(Math.max(0, curScreenIdx), false);
+    else fitAll(false);
+  } else applyCam();
+});
+
+/* live (interactive) phone: double-click a phone to click / scroll inside it, Esc or click outside to leave */
+function setLive(el) {
+  if (!el || !el.querySelector('.bezel iframe')) return;
+  if (commenting) setCommenting(false);
+  railEl.querySelectorAll('.phone.is-live').forEach((p) => p !== el && p.classList.remove('is-live'));
+  el.classList.add('is-live');
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const btn = el.querySelector('.cap-live');
+  if (btn) btn.textContent = en ? 'Exit' : '退出交互';
+  toast(en ? 'Interactive mode · click & scroll inside the phone · Esc to exit' : '交互模式：可直接点击、滚动手机内页面 · Esc 退出');
+}
+function exitLive() {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  railEl.querySelectorAll('.phone.is-live').forEach((p) => {
+    p.classList.remove('is-live');
+    const btn = p.querySelector('.cap-live');
+    if (btn) btn.textContent = en ? 'Interact' : '交互';
+  });
+}
+const hasLive = () => Boolean(railEl.querySelector('.phone.is-live'));
+
+/* pointer / wheel / keyboard input */
 (() => {
-  const stageEl = $('#stage');
-  if (!stageEl) return;
   let panning = false;
+  let moved = false;
   let spaceHeld = false;
   let startX = 0;
   let startY = 0;
-  let startLeft = 0;
-  let startTop = 0;
-  let velX = 0;
-  let velY = 0;
+  let camX0 = 0;
+  let camY0 = 0;
   let lastX = 0;
   let lastY = 0;
   let lastT = 0;
-  let inertiaRaf = 0;
+  let velX = 0;
+  let velY = 0;
+  let downTarget = null;
+  let lastTap = { t: 0, el: null };
+  const touches = new Map();
+  let pinch = null;
 
-  const isRailActive = () => (view === 'project' && state?.screens?.length > 0) || view === 'detail';
-  const stopInertia = () => {
-    if (inertiaRaf) {
-      cancelAnimationFrame(inertiaRaf);
-      inertiaRaf = 0;
-    }
-  };
   const startInertia = () => {
-    stopInertia();
+    stopCamAnim();
+    if (Math.abs(velX) < 0.6 && Math.abs(velY) < 0.6) return;
     const step = () => {
       velX *= 0.92;
       velY *= 0.92;
-      if (Math.abs(velX) < 0.35 && Math.abs(velY) < 0.35) {
-        inertiaRaf = 0;
-        return;
-      }
-      stageEl.scrollLeft -= velX;
-      stageEl.scrollTop -= velY;
-      inertiaRaf = requestAnimationFrame(step);
+      if (Math.abs(velX) < 0.3 && Math.abs(velY) < 0.3) { camAnimRaf = 0; return; }
+      cam.x += velX;
+      cam.y += velY;
+      applyCam();
+      camAnimRaf = requestAnimationFrame(step);
     };
-    if (Math.abs(velX) > 0.6 || Math.abs(velY) > 0.6) {
-      inertiaRaf = requestAnimationFrame(step);
-    }
+    camAnimRaf = requestAnimationFrame(step);
   };
 
   stageEl.addEventListener('pointerdown', (e) => {
     if (!isRailActive()) return;
-    // Middle click, Space + left drag anywhere, or left drag on canvas background / caption area
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) {
+        const [a, b] = [...touches.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: cam.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, cx: cam.x, cy: cam.y };
+        panning = false;
+        return;
+      }
+    }
     const isMiddle = e.button === 1;
     const isLeft = e.button === 0;
-    const onInteractive = e.target.closest('button, a, input, textarea, select');
-    const onBezel = e.target.closest('.bezel');
-    if (onInteractive && !isMiddle && !spaceHeld) return;
-    if (!isMiddle && !(isLeft && (spaceHeld || !onBezel))) return;
-
-    stopInertia();
+    if (!isMiddle && !isLeft) return;
+    if (!isMiddle && !spaceHeld && e.target.closest('button, a, input, textarea, select, .composer')) return;
+    stopCamAnim();
     panning = true;
+    moved = false;
+    downTarget = e.target;
     startX = lastX = e.clientX;
     startY = lastY = e.clientY;
     lastT = performance.now();
     velX = velY = 0;
-    startLeft = stageEl.scrollLeft;
-    startTop = stageEl.scrollTop;
-    document.body.classList.add('is-panning');
+    camX0 = cam.x;
+    camY0 = cam.y;
     try { stageEl.setPointerCapture(e.pointerId); } catch {}
     e.preventDefault();
   });
 
   window.addEventListener('pointermove', (e) => {
+    if (pinch && touches.has(e.pointerId)) {
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const [a, b] = [...touches.values()];
+      if (!b) return;
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const r = stageEl.getBoundingClientRect();
+      const z2 = clampZ(pinch.z * (d / pinch.d));
+      const k = z2 / pinch.z;
+      const sx = pinch.mx - r.left;
+      const sy = pinch.my - r.top;
+      cam.z = z2;
+      cam.x = sx - (sx - pinch.cx) * k + (mx - pinch.mx);
+      cam.y = sy - (sy - pinch.cy) * k + (my - pinch.my);
+      camFitted = false;
+      applyCam();
+      return;
+    }
     if (!panning) return;
     const now = performance.now();
     const dt = Math.max(1, now - lastT);
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
-    velX = dx * (16 / dt);
-    velY = dy * (16 / dt);
+    velX = (e.clientX - lastX) * (16 / dt);
+    velY = (e.clientY - lastY) * (16 / dt);
     lastX = e.clientX;
     lastY = e.clientY;
     lastT = now;
-    stageEl.scrollLeft = startLeft - (e.clientX - startX);
-    stageEl.scrollTop = startTop - (e.clientY - startY);
+    if (!moved && Math.hypot(e.clientX - startX, e.clientY - startY) > 3) {
+      moved = true;
+      document.body.classList.add('is-panning');
+    }
+    if (!moved) return;
+    cam.x = camX0 + (e.clientX - startX);
+    cam.y = camY0 + (e.clientY - startY);
+    camFitted = false;
+    applyCam();
   });
 
-  const endPan = () => {
+  const endPan = (e) => {
+    if (e && touches.has(e.pointerId)) {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) pinch = null;
+    }
     if (!panning) return;
     panning = false;
     document.body.classList.remove('is-panning');
-    startInertia();
+    if (moved) { startInertia(); return; }
+    // plain click / tap on the canvas
+    const phone = downTarget?.closest?.('.phone');
+    const now = performance.now();
+    if (phone && lastTap.el === phone && now - lastTap.t < 340) {
+      lastTap = { t: 0, el: null };
+      if (!commenting) setLive(phone);
+      return;
+    }
+    lastTap = { t: now, el: phone };
+    if (hasLive() && !downTarget?.closest?.('.phone.is-live')) exitLive();
   };
   window.addEventListener('pointerup', endPan);
   window.addEventListener('pointercancel', endPan);
@@ -1702,62 +2016,74 @@ $('#zoomVal')?.addEventListener('dblclick', () => setZoom(0.7));
     endPan();
   });
 
-  // Trackpad pinch-to-zoom (ctrlKey/metaKey) & mouse vertical wheel -> horizontal rail pan
-  stageEl.addEventListener(
-    'wheel',
-    (e) => {
-      if (!isRailActive()) return;
-      stopInertia();
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        setZoom(zoom - e.deltaY * 0.0045);
-        return;
-      }
-      // Mouse wheel with pure vertical delta (or Shift+Wheel) scrolls horizontally when vertical doesn't need it
-      if (Math.abs(e.deltaX) < 1 && Math.abs(e.deltaY) > 0) {
-        const maxY = Math.max(0, stageEl.scrollHeight - stageEl.clientHeight);
-        const canScrollY =
-          maxY > 8 &&
-          ((e.deltaY < 0 && stageEl.scrollTop > 1) || (e.deltaY > 0 && stageEl.scrollTop < maxY - 1));
-        if (e.shiftKey || !canScrollY) {
-          stageEl.scrollLeft += e.deltaY;
-          e.preventDefault();
-        }
-      }
-    },
-    { passive: false },
-  );
+  const wheelPan = (dx, dy, shift) => {
+    const fitsY = railEl.offsetHeight * cam.z <= stageEl.clientHeight;
+    if (shift) { cam.x -= dy || dx; }
+    else if (railLayout === 'row' && Math.abs(dx) < 1 && fitsY) { cam.x -= dy; }
+    else { cam.x -= dx; cam.y -= dy; }
+    camFitted = false;
+    applyCam();
+  };
+  const wheelZoomFactor = (dy) => Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.01);
 
-  // Spacebar hold for Figma-style hand tool even over iframes
+  stageEl.addEventListener('wheel', (e) => {
+    if (!isRailActive()) return;
+    e.preventDefault();
+    stopCamAnim();
+    const mul = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stageEl.clientHeight : 1;
+    if (e.ctrlKey || e.metaKey) {
+      zoomAt(e.clientX, e.clientY, cam.z * wheelZoomFactor(e.deltaY * mul));
+      return;
+    }
+    wheelPan(e.deltaX * mul, e.deltaY * mul, e.shiftKey);
+  }, { passive: false });
+
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && isRailActive() && !e.target.closest('input,textarea,select,[contenteditable]')) {
-      if (!spaceHeld) {
-        spaceHeld = true;
-        document.body.classList.add('is-space-pan');
-      }
+    if (!isRailActive()) return;
+    const typing = e.target.closest?.('input,textarea,select,[contenteditable]');
+    if (e.code === 'Space' && !typing) {
+      if (!spaceHeld) { spaceHeld = true; document.body.classList.add('is-space-pan'); }
       e.preventDefault();
+      return;
     }
-  });
+    if (typing) return;
+    if (e.key === 'Escape' && hasLive()) { exitLive(); e.stopImmediatePropagation(); return; }
+    if (e.shiftKey && e.code === 'Digit1') { e.preventDefault(); fitAll(true); return; }
+    if (e.shiftKey && e.code === 'Digit2') { e.preventDefault(); focusScreen(Math.max(0, curScreenIdx)); return; }
+    if (e.shiftKey && e.code === 'Digit0') { e.preventDefault(); setZoom(1); return; }
+    if (e.key === '=' || e.key === '+') { e.preventDefault(); setZoom(cam.z * 1.25); return; }
+    if (e.key === '-' || e.key === '_') { e.preventDefault(); setZoom(cam.z / 1.25); return; }
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const cur = curScreenIdx < 0 ? 0 : curScreenIdx;
+      panToScreen(Math.max(0, Math.min(railCount - 1, cur + (e.key === 'ArrowRight' ? 1 : -1))));
+    }
+  }, true);
   window.addEventListener('keyup', (e) => {
-    if (e.code === 'Space') {
-      spaceHeld = false;
-      document.body.classList.remove('is-space-pan');
-    }
+    if (e.code === 'Space') { spaceHeld = false; document.body.classList.remove('is-space-pan'); }
   });
 
-  // Receive forwarded wheel / pinch / space events from inside phone iframes
+  // Events forwarded from inside phone iframes (only reachable in live / annotate mode)
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin && e.origin !== 'null') return;
     const d = e.data || {};
+    const entry = frameEntryBySource(e.source);
+    if (!entry) return;
+    if (d.__ab === 'esc') {
+      if (pending) closeComposer();
+      else if (hasLive()) exitLive();
+      else if (commenting) setCommenting(false);
+      return;
+    }
     if (!isRailActive()) return;
-    if (![...frames.values()].some((f) => f.iframe?.contentWindow === e.source)) return;
     if (d.__ab === 'canvas-wheel') {
-      stopInertia();
+      stopCamAnim();
       if (d.zoom) {
-        setZoom(zoom - (Number(d.dy) || 0) * 0.0045);
+        const ir = entry[1].iframe.getBoundingClientRect();
+        const s = ir.width / 390;
+        zoomAt(ir.left + (Number(d.x) || 195) * s, ir.top + (Number(d.y) || 422) * s, cam.z * wheelZoomFactor(Number(d.dy) || 0));
       } else {
-        stageEl.scrollLeft += Number(d.dx) || 0;
-        stageEl.scrollTop += Number(d.dy) || 0;
+        wheelPan(Number(d.dx) || 0, Number(d.dy) || 0, false);
       }
     } else if (d.__ab === 'space') {
       spaceHeld = !!d.down;
@@ -1766,12 +2092,18 @@ $('#zoomVal')?.addEventListener('dblclick', () => setZoom(0.7));
   });
 })();
 
-/* ---------- comment mode ---------- */
+/* ---------- annotate mode ---------- */
 function setCommenting(on) {
   commenting = on;
+  if (on) exitLive();
   document.body.classList.toggle('commenting', on);
   $('#commentBtn').setAttribute('aria-pressed', String(on));
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  $('#hint').textContent = en
+    ? 'Click any element to annotate · Space + drag to pan · Esc to exit'
+    : '点选任意元素添加批注 · 空格 + 拖动平移画布 · Esc 退出';
   $('#hint').hidden = !on;
+  if (!on && pending) closeComposer();
   syncAll();
 }
 $('#commentBtn').addEventListener('click', () => setCommenting(!commenting));
@@ -1779,79 +2111,275 @@ $('#commentBtn').addEventListener('click', () => setCommenting(!commenting));
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin && e.origin !== 'null') return;
   const d = e.data || {};
-  if (d.__ab !== 'pick' || view !== 'project') return;
-  const entry = [...frames.entries()].find(([, f]) => f.iframe?.contentWindow === e.source);
-  if (entry) openComposer({ screen: entry[1].screenName || entry[0].split(':').slice(2).join(':'), selector: d.selector, target: d.target, snippet: d.snippet });
+  if (view !== 'project') return;
+  const entry = frameEntryBySource(e.source);
+  if (!entry) return;
+  if (d.__ab === 'pick') {
+    openComposer({
+      screen: entry[1].screenName || entry[0].split(':').slice(2).join(':'),
+      selector: d.selector,
+      target: d.target,
+      snippet: d.snippet,
+      chain: Array.isArray(d.chain) ? d.chain.slice(0, 5) : [],
+      rect: d.rect || null,
+    });
+  } else if (d.__ab === 'pin-click') {
+    const fb = state.feedback.find((x) => x.id === Number(d.id));
+    if (!fb) return;
+    fbTab = fb.resolved ? 'done' : 'open';
+    setDrawer(true);
+    renderFeedback();
+    highlightFeedbackItem(fb.id);
+  }
+});
+
+const QUICK_ZH = [
+  ['改颜色', '把颜色改成 '],
+  ['调间距', '间距调整为 '],
+  ['改字号', '字号改为 '],
+  ['换文案', '文案改成「」'],
+  ['对齐', '对齐方式改为 '],
+  ['圆角', '圆角改为 '],
+  ['删掉它', '删除这个元素'],
+];
+const QUICK_EN = [
+  ['Color', 'Change the color to '],
+  ['Spacing', 'Adjust spacing to '],
+  ['Font size', 'Change font size to '],
+  ['Copy', 'Change the text to ""'],
+  ['Align', 'Align it '],
+  ['Radius', 'Corner radius → '],
+  ['Remove', 'Remove this element'],
+];
+
+function setComposerTarget(i) {
+  if (!pending) return;
+  const it = pending.chain?.[i];
+  if (it) {
+    pending.chainIdx = i;
+    pending.selector = it.selector;
+    pending.target = it.target;
+    pending.snippet = it.snippet;
+    frameByScreen(pending.screen)?.iframe?.contentWindow?.postMessage({ __ab: 'select', selector: it.selector }, '*');
+  }
+  renderComposerHead();
+}
+function renderComposerHead() {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const title = state?.screens?.find((s) => s.name === pending.screen)?.title || pending.screen;
+  $('#cScreen').innerHTML = `<b>${esc(title)}</b> · ${esc(pending.selector ? pending.target : en ? 'Whole screen' : '整屏')}`;
+  const chain = pending.chain || [];
+  $('#cChain').innerHTML = chain.length > 1
+    ? chain
+        .map((c, i) => `<button class="cc-chip${i === (pending.chainIdx || 0) ? ' is-on' : ''}" type="button" data-ci="${i}" title="${esc(c.target)}">${i === 0 ? '' : '↑ '}${esc(c.short || c.target)}</button>`)
+        .join('')
+    : '';
+}
+$('#cChain').addEventListener('click', (e) => {
+  const b = e.target.closest('.cc-chip');
+  if (b) { setComposerTarget(Number(b.dataset.ci)); $('#cText').focus(); }
+});
+$('#cQuick').addEventListener('click', (e) => {
+  const b = e.target.closest('.cq-chip');
+  if (!b) return;
+  const ta = $('#cText');
+  const ins = b.dataset.ins || '';
+  const s = ta.selectionStart ?? ta.value.length;
+  const pre = ta.value.slice(0, s);
+  const glue = pre && !/\s$/.test(pre) ? '；' : '';
+  ta.value = pre + glue + ins + ta.value.slice(ta.selectionEnd ?? s);
+  const caret = (pre + glue + ins).length - (ins.endsWith('」') || ins.endsWith('"') ? 1 : 0);
+  ta.focus();
+  ta.setSelectionRange(caret, caret);
 });
 
 function openComposer(p) {
-  pending = p;
-  const title = state.screens.find((s) => s.name === p.screen)?.title || p.screen;
-  $('#cTarget').innerHTML = `<b>${esc(title)}</b> · ${esc(p.target)}`;
-  $('#composer').hidden = false;
+  if (!state) return;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  pending = { ...p, chainIdx: 0 };
+  renderComposerHead();
+  $('#cQuick').innerHTML = (en ? QUICK_EN : QUICK_ZH)
+    .map(([l, ins]) => `<button class="cq-chip" type="button" data-ins="${esc(ins)}">${esc(l)}</button>`)
+    .join('');
+  $('#cText').placeholder = en ? 'What should change here?' : '这里要怎么改？例如：按钮改成深色实心胶囊，字号 15px';
   $('#cText').value = '';
-  $('#cText').focus();
+  $('#composer').hidden = false;
+  positionComposer();
+  requestAnimationFrame(() => $('#cText').focus());
 }
-function closeComposer() { $('#composer').hidden = true; pending = null; }
+function positionComposer() {
+  const box = $('#composer');
+  if (!pending || box.hidden) return;
+  box.classList.add('is-anchored');
+  if (innerWidth <= 680) return;
+  const f = frameByScreen(pending.screen);
+  if (!f) return;
+  const pr = f.el.querySelector('.bezel').getBoundingClientRect();
+  let er = pr;
+  if (pending.rect && f.iframe) {
+    const ir = f.iframe.getBoundingClientRect();
+    const s = ir.width / 390;
+    er = { left: ir.left + pending.rect.x * s, top: ir.top + pending.rect.y * s, right: ir.left + (pending.rect.x + pending.rect.w) * s, bottom: ir.top + (pending.rect.y + pending.rect.h) * s };
+  }
+  const W = box.offsetWidth || 360;
+  const H = box.offsetHeight || 220;
+  const topMin = stageEl.getBoundingClientRect().top + 10;
+  const rightLimit = innerWidth - 12 - (!$('#drawer').hidden ? 360 : 0);
+  let x = pr.right + 16;
+  let y = er.top - 14;
+  if (x + W > rightLimit) x = pr.left - 16 - W;
+  if (x < 12) {
+    x = Math.max(12, Math.min(rightLimit - W, er.left));
+    y = er.bottom + 10;
+    if (y + H > innerHeight - 12) y = er.top - H - 10;
+  }
+  y = Math.max(topMin, Math.min(innerHeight - H - 12, y));
+  box.style.left = `${Math.round(x)}px`;
+  box.style.top = `${Math.round(y)}px`;
+}
+function closeComposer() {
+  if (pending) frameByScreen(pending.screen)?.iframe?.contentWindow?.postMessage({ __ab: 'select', selector: null }, '*');
+  $('#composer').hidden = true;
+  pending = null;
+}
 async function sendComment() {
   const text = $('#cText').value.trim();
   if (!text || !pending) return;
-  await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...pending, text }) });
-  closeComposer();
-  toast(
-    abLang === 'en'
-      ? 'Saved! Tell your Agent: "Call get_feedback to resolve my ScreenBench notes"'
-      : '已记录。对 Agent 说「调用 get_feedback 处理 ScreenBench 里的批注」',
-  );
-  load();
+  const { screen, selector, target, snippet } = pending;
+  const btn = $('#cSend');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ screen, selector, target, snippet, text }) });
+    if (!r.ok) throw new Error(String(r.status));
+    closeComposer();
+    toast(abLang === 'en' ? 'Note saved · keep clicking to add more, or tell your Agent "call get_feedback"' : '已记录 · 可继续点选下一处，或对 Agent 说「调用 get_feedback 处理批注」');
+    load();
+  } catch {
+    toast(abLang === 'en' ? 'Save failed, please retry' : '保存失败，请重试');
+  } finally {
+    btn.disabled = false;
+  }
 }
 $('#cSend').addEventListener('click', sendComment);
 $('#cCancel').addEventListener('click', closeComposer);
-$('#cText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendComment(); });
+$('#cClose').addEventListener('click', closeComposer);
+$('#cText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
+    sendComment();
+  }
+});
 
 /* ---------- feedback drawer ---------- */
+let fbTab = 'open';
+let fbEditing = 0;
 function renderFeedback() {
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   const open = state.feedback.filter((f) => !f.resolved);
+  const done = state.feedback.filter((f) => f.resolved);
   const c = $('#fbCount');
   c.textContent = open.length;
   c.classList.toggle('has', open.length > 0);
+  $('#fbTabOpen').textContent = open.length;
+  $('#fbTabDone').textContent = done.length;
+  $('#fbTabs').querySelectorAll('button').forEach((b) => b.classList.toggle('is-on', b.dataset.t === fbTab));
+  const tabLbls = $('#fbTabs').querySelectorAll('.fb-tab-lbl');
+  if (tabLbls[0]) tabLbls[0].textContent = en ? 'Open' : '待处理';
+  if (tabLbls[1]) tabLbls[1].textContent = en ? 'Resolved' : '已完成';
+  $('#fbCopyAll').textContent = en ? 'Copy for Agent' : '复制给 Agent';
+  $('#fbCopyAll').hidden = open.length === 0;
   const titleOf = (n) => state.screens.find((s) => s.name === n)?.title || n;
-  const list = [...state.feedback].sort((a, b) => a.resolved - b.resolved || b.id - a.id);
+  const list = (fbTab === 'open' ? open : done).sort((a, b) => b.id - a.id);
   $('#fbList').innerHTML = list.length
-    ? list.map((f) => `<li class="fb${f.resolved ? ' is-done' : ''}">
-        <div class="fb-top"><span class="fb-id">${f.id}</span><span>${esc(titleOf(f.screen))}</span><span>· ${f.resolved ? (en ? 'Resolved' : '已完成') : (en ? 'Open' : '待处理')}</span></div>
-        <div class="fb-target">${esc(f.target)}</div>
-        <div class="fb-text">${esc(f.text)}</div>
+    ? list.map((f) => `<li class="fb${f.resolved ? ' is-done' : ''}" data-fid="${f.id}">
+        <div class="fb-top"><span class="fb-id">${f.id}</span><span>${esc(titleOf(f.screen))}</span>${f.selector ? '' : `<span>· ${en ? 'Whole screen' : '整屏'}</span>`}</div>
+        ${f.selector ? `<div class="fb-target" title="${esc(f.selector)}">${esc(f.target)}</div>` : ''}
+        ${fbEditing === f.id
+          ? `<textarea class="fb-edit" data-edit="${f.id}">${esc(f.text)}</textarea>`
+          : `<div class="fb-text">${esc(f.text)}</div>`}
         ${f.note ? `<div class="fb-note">Agent: ${esc(f.note)}</div>` : ''}
-        <div class="fb-acts">${f.resolved ? '' : `<button data-act="resolve" data-id="${f.id}">${en ? 'Mark Done' : '标记完成'}</button>`}<button data-act="delete" data-id="${f.id}">${en ? 'Delete' : '删除'}</button></div>
+        <div class="fb-acts">${fbEditing === f.id
+          ? `<button data-act="cancel-edit" data-id="${f.id}">${en ? 'Cancel' : '取消'}</button><button data-act="save-edit" data-id="${f.id}">${en ? 'Save' : '保存'}</button>`
+          : `${f.resolved ? '' : `<button data-act="edit" data-id="${f.id}">${en ? 'Edit' : '编辑'}</button><button data-act="resolve" data-id="${f.id}">${en ? 'Mark Done' : '标记完成'}</button>`}<button data-act="delete" data-id="${f.id}">${en ? 'Delete' : '删除'}</button>`}</div>
       </li>`).join('')
-    : (en
-        ? '<li class="fb-empty">No annotations yet. Press C (Annotate) and click any element on screen to leave feedback.</li>'
-        : '<li class="fb-empty">还没有批注。打开「批注」模式，点击页面上的元素即可留言。</li>');
+    : fbTab === 'open'
+      ? (en
+          ? '<li class="fb-empty">No open notes. Turn on Annotate (C) and click any element on a screen.</li>'
+          : '<li class="fb-empty">暂无待处理批注。按 C 打开「批注」，点选手机里的任意元素即可留言。</li>')
+      : `<li class="fb-empty">${en ? 'Nothing resolved yet.' : '还没有已完成的批注。'}</li>`;
+  if (fbEditing) requestAnimationFrame(() => $(`.fb-edit[data-edit="${fbEditing}"]`)?.focus());
 }
+function highlightFeedbackItem(id) {
+  requestAnimationFrame(() => {
+    const li = $(`#fbList .fb[data-fid="${id}"]`);
+    if (!li) return;
+    $('#fbList').querySelectorAll('.fb.is-focus').forEach((n) => n.classList.remove('is-focus'));
+    li.classList.add('is-focus');
+    li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+}
+function focusFeedback(fb) {
+  const idx = [...railEl.children].findIndex((el) => el.dataset.name === fb.screen);
+  if (idx < 0) return;
+  focusScreen(idx, true);
+  if (fb.selector) {
+    setTimeout(() => frameByScreen(fb.screen)?.iframe?.contentWindow?.postMessage({ __ab: 'flash', selector: fb.selector }, '*'), 360);
+  }
+}
+$('#fbTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-t]');
+  if (!b) return;
+  fbTab = b.dataset.t;
+  fbEditing = 0;
+  renderFeedback();
+});
 $('#fbList').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-act]');
-  if (!b) return;
-  const id = b.dataset.id;
-  if (b.dataset.act === 'resolve') {
-    await fetch(`/api/feedback/${id}/resolve`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    });
-  } else {
-    await fetch(`/api/feedback/${id}`, {
-      method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    });
+  if (!b) {
+    if (e.target.closest('textarea')) return;
+    const li = e.target.closest('.fb[data-fid]');
+    const fb = li && state.feedback.find((x) => x.id === Number(li.dataset.fid));
+    if (fb) { highlightFeedbackItem(fb.id); focusFeedback(fb); }
+    return;
+  }
+  const id = Number(b.dataset.id);
+  const act = b.dataset.act;
+  if (act === 'edit') { fbEditing = id; renderFeedback(); return; }
+  if (act === 'cancel-edit') { fbEditing = 0; renderFeedback(); return; }
+  if (act === 'save-edit') {
+    const text = $(`.fb-edit[data-edit="${id}"]`)?.value.trim();
+    if (!text) return;
+    await fetch(`/api/feedback/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+    fbEditing = 0;
+  } else if (act === 'resolve') {
+    await fetch(`/api/feedback/${id}/resolve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  } else if (act === 'delete') {
+    await fetch(`/api/feedback/${id}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' });
   }
   load();
 });
+$('#fbList').addEventListener('keydown', (e) => {
+  const ta = e.target.closest('.fb-edit');
+  if (!ta) return;
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $(`button[data-act="save-edit"][data-id="${ta.dataset.edit}"]`)?.click(); }
+  if (e.key === 'Escape') { e.stopPropagation(); fbEditing = 0; renderFeedback(); }
+});
+$('#fbCopyAll').addEventListener('click', async () => {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const open = state.feedback.filter((f) => !f.resolved).sort((a, b) => a.id - b.id);
+  if (!open.length) return;
+  const titleOf = (n) => state.screens.find((s) => s.name === n)?.title || n;
+  const lines = open.map((f) => `#${f.id} [${titleOf(f.screen)} · ${f.screen}] ${f.selector ? `${en ? 'Target' : '目标'}：${f.target}（${f.selector}）` : en ? 'Whole screen' : '整屏'}\n   → ${f.text}`);
+  const txt = en
+    ? `Please resolve these ScreenBench annotations (${open.length}). Edit design/<screen>.html accordingly, then call resolve_feedback for each id:\n\n${lines.join('\n')}`
+    : `请处理以下 ScreenBench 批注（共 ${open.length} 条），修改对应 design/<屏幕>.html，完成后逐条调用 resolve_feedback 标记：\n\n${lines.join('\n')}`;
+  try { await navigator.clipboard.writeText(txt); toast(en ? 'Copied — paste it to your Agent' : '已复制，直接粘贴给 Agent 即可'); } catch { toast(en ? 'Copy failed' : '复制失败'); }
+});
 function setDrawer(open) {
   $('#drawer').hidden = !open;
+  document.body.classList.toggle('drawer-open', open);
   $('#fbBtn').setAttribute('aria-expanded', String(open));
+  if (!open) fbEditing = 0;
 }
 $('#fbBtn').addEventListener('click', () => setDrawer($('#drawer').hidden));
 $('#drawerClose').addEventListener('click', () => setDrawer(false));
@@ -2825,7 +3353,11 @@ function applyWorkbenchLang(nextLang) {
   if ($('#qrPop b')) $('#qrPop b').textContent = en ? 'Preview on Phone' : '手机扫码预览';
   if ($('#qrPop span')) $('#qrPop span').textContent = en ? 'Same Wi-Fi network' : '同一局域网';
   if ($('#cText')) $('#cText').placeholder = en ? 'Add a note…' : '输入修改意见…';
-  if ($('#composer .kbd')) $('#composer .kbd').textContent = '⌘ Enter';
+  if ($('#composer .kbd')) $('#composer .kbd').textContent = en ? 'Enter to save · Shift+Enter newline' : 'Enter 保存 · Shift+Enter 换行';
+  if ($('#zoomMenu')) {
+    const zl = { fit: en ? 'Fit all' : '适应全部', focus: en ? 'Fit current screen' : '适应当前屏' };
+    $('#zoomMenu').querySelectorAll('[data-i18n-zm]').forEach((s) => { s.textContent = zl[s.dataset.i18nZm] || s.textContent; });
+  }
   if ($('#cCancel')) $('#cCancel').textContent = en ? 'Cancel' : '取消';
   if ($('#cSend')) $('#cSend').textContent = en ? 'Save' : '保存';
 

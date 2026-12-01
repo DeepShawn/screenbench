@@ -653,6 +653,13 @@ ${!screenName && scList.length > 1 ? `\n（该风格共含 ${scList.length} 张�
           project.resolveFeedback(Number(m[1]));
           return send(res, 200, { ok: true });
         }
+        if (!m[2] && req.method === 'PATCH') {
+          const b = await readJsonBody(req);
+          const text = String(b.text || '').trim().slice(0, 2000);
+          if (!text) return send(res, 400, { error: '需要 text' });
+          const fb = project.updateFeedback(Number(m[1]), text);
+          return fb ? send(res, 200, fb) : send(res, 404, { error: 'not found' });
+        }
       }
       if (p === '/events' && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });

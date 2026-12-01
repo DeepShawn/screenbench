@@ -17,29 +17,55 @@ for(const cls of ['.chip','.opt-card','.tab','.paper-tab','.volt-tab','.aurora-t
 const stBtn=t.closest('.stepper > button');if(stBtn){const sp=stBtn.parentElement.querySelector('span');if(sp){const v=parseInt(sp.textContent,10)||1;const isPlus=stBtn===stBtn.parentElement.lastElementChild;sp.textContent=String(Math.max(1,v+(isPlus?1:-1)));sp.classList.remove('is-pop');void sp.offsetWidth;sp.classList.add('is-pop')}return}
 })})()</script>`;
 
-// 工作台批注模式：在 iframe 内高亮/选取元素，并显示批注编号
-const INSPECTOR = `<style>.__ab-hover{outline:2px solid #2f6bff!important;outline-offset:-2px;cursor:crosshair!important}.__ab-pin{position:absolute;z-index:9999;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#2f6bff;color:#fff;font:600 11px/22px -apple-system,BlinkMacSystemFont,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 2px 8px rgba(0,0,0,.25);pointer-events:none}</style>
-<script>(()=>{let on=false,cur=null;
-const sel=el=>{const parts=[];while(el&&el.nodeType===1&&!el.classList.contains('screen')){let s=el.tagName.toLowerCase();const p=el.parentElement;if(p){const same=[...p.children].filter(c=>c.tagName===el.tagName);if(same.length>1)s+=':nth-of-type('+(same.indexOf(el)+1)+')'}const c=[...el.classList].filter(x=>!x.startsWith('__ab'))[0];if(c)s+='.'+c;parts.unshift(s);el=p}return parts.length?'.screen > '+parts.join(' > '):'.screen'};
-const label=el=>{const t=(el.innerText||el.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim();const c=[...el.classList].filter(x=>!x.startsWith('__ab')).join('.');return (c?'.'+c:el.tagName.toLowerCase())+(t?' 「'+t.slice(0,40)+'」':'')};
-addEventListener('mouseover',e=>{if(!on)return;cur&&cur.classList.remove('__ab-hover');cur=e.target;if(cur===document.body||cur.classList.contains('screen'))return;cur.classList.add('__ab-hover')});
-addEventListener('click',e=>{if(!on)return;e.preventDefault();e.stopPropagation();const el=e.target;el.classList.remove('__ab-hover');parent.postMessage({__ab:'pick',selector:sel(el),target:label(el),snippet:el.outerHTML.replace(/ class="([^"]*?)\\s*__ab-hover"/,' class="$1"').slice(0,400)},'*')},true);
-addEventListener('message',e=>{const d=e.data||{};if(d.__ab==='mode'){on=!!d.on;window.__abCommenting=on;if(!on&&cur)cur.classList.remove('__ab-hover')}if(d.__ab==='pins'){document.querySelectorAll('.__ab-pin').forEach(n=>n.remove());(d.items||[]).forEach(it=>{let el=null;try{el=document.querySelector(it.selector)}catch(_){}if(!el)return;const r=el.getBoundingClientRect();const p=document.createElement('div');p.className='__ab-pin';p.textContent=it.n;p.style.left=Math.min(r.right-4,innerWidth-14)+'px';p.style.top=(r.top+scrollY+4)+'px';document.body.appendChild(p)})}});
+// 工作台批注模式：在 iframe 内悬停高亮（带元素名与尺寸标签）、点选元素（回传祖先链与位置，供父级浮动输入框定位）、
+// 绘制可点击的批注编号图钉（悬停显示意见），并支持父级要求高亮 / 定位某个元素
+const INSPECTOR = `<style>
+.__ab-hover{outline:2px solid #2f6bff!important;outline-offset:-2px;cursor:crosshair!important}
+.__ab-sel{outline:2px solid #2f6bff!important;outline-offset:-2px;box-shadow:0 0 0 5px rgba(47,107,255,.2)!important}
+.__ab-flash{animation:__abfl 1.6s ease 1!important}
+@keyframes __abfl{0%,100%{box-shadow:0 0 0 0 rgba(47,107,255,0)}25%,65%{box-shadow:0 0 0 4px #2f6bff,0 0 0 10px rgba(47,107,255,.22)}}
+.__ab-tag{position:fixed;z-index:10001;pointer-events:none;padding:2px 7px;border-radius:6px;background:#2f6bff;color:#fff;font:600 11px/17px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(47,107,255,.35)}
+.__ab-pin{position:absolute;z-index:10000;min-width:22px;height:22px;padding:0 6px;border-radius:11px 11px 11px 3px;background:#2f6bff;color:#fff;font:700 11px/22px -apple-system,BlinkMacSystemFont,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 3px 10px rgba(0,0,0,.28);cursor:pointer;transition:transform .15s}
+.__ab-pin:hover{transform:scale(1.12)}
+.__ab-pin .__ab-tip{display:none;position:absolute;left:0;top:28px;width:max-content;max-width:230px;padding:7px 10px;border-radius:9px;background:rgba(17,17,19,.94);color:#fff;font:500 12px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;text-align:left;white-space:normal;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.__ab-pin:hover .__ab-tip{display:block}
+</style>
+<script>(()=>{let on=false,cur=null,picked=null;
+const tag=document.createElement('div');tag.className='__ab-tag';tag.style.display='none';document.body.appendChild(tag);
+const cls=el=>[...el.classList].filter(x=>!x.startsWith('__ab'));
+const sel=el=>{const parts=[];while(el&&el.nodeType===1&&!el.classList.contains('screen')&&el!==document.body){let s=el.tagName.toLowerCase();const p=el.parentElement;if(p){const same=[...p.children].filter(c=>c.tagName===el.tagName);if(same.length>1)s+=':nth-of-type('+(same.indexOf(el)+1)+')'}const c=cls(el)[0];if(c)s+='.'+c;parts.unshift(s);el=p}return parts.length?'.screen > '+parts.join(' > '):'.screen'};
+const short=el=>{const c=cls(el)[0];return el.tagName.toLowerCase()+(c?'.'+c:'')};
+const label=el=>{const t=(el.innerText||el.getAttribute('aria-label')||el.getAttribute('alt')||'').split(/\\s+/).join(' ').trim();const c=cls(el).join('.');return (c?'.'+c:el.tagName.toLowerCase())+(t?' 「'+t.slice(0,40)+'」':'')};
+const isRoot=el=>!el||el===document.body||el===document.documentElement||el.classList.contains('screen');
+const info=el=>{const had=[el.classList.contains('__ab-hover'),el.classList.contains('__ab-sel')];el.classList.remove('__ab-hover','__ab-sel');const o={selector:sel(el),target:label(el),short:short(el),snippet:el.outerHTML.slice(0,400)};if(had[0])el.classList.add('__ab-hover');if(had[1])el.classList.add('__ab-sel');return o};
+const chain=el=>{const out=[];let n=el;while(!isRoot(n)&&out.length<5){out.push(info(n));n=n.parentElement}return out};
+const find=s=>{try{return s?document.querySelector(s):null}catch(_){return null}};
+const setSel=el=>{if(picked)picked.classList.remove('__ab-sel');picked=el||null;if(picked)picked.classList.add('__ab-sel')};
+const hideTag=()=>{tag.style.display='none';if(cur)cur.classList.remove('__ab-hover');cur=null};
+addEventListener('mouseover',e=>{if(!on)return;const t=e.target;if(t.closest&&t.closest('.__ab-pin'))return;if(cur)cur.classList.remove('__ab-hover');cur=t;if(isRoot(t)){tag.style.display='none';return}t.classList.add('__ab-hover');const r=t.getBoundingClientRect();tag.textContent=short(t)+'  '+Math.round(r.width)+'×'+Math.round(r.height);tag.style.display='block';tag.style.top=(r.top>22?r.top-21:Math.min(innerHeight-20,r.bottom+3))+'px';tag.style.left=Math.max(2,Math.min(innerWidth-tag.offsetWidth-2,r.left))+'px'});
+document.addEventListener('mouseleave',hideTag);
+addEventListener('click',e=>{const pin=e.target.closest&&e.target.closest('.__ab-pin');if(pin){e.preventDefault();e.stopPropagation();parent.postMessage({__ab:'pin-click',id:Number(pin.dataset.id)},'*');return}if(!on)return;e.preventDefault();e.stopPropagation();const el=e.target;if(isRoot(el))return;const o=info(el);const ch=chain(el);setSel(el);tag.style.display='none';const r=el.getBoundingClientRect();parent.postMessage({__ab:'pick',selector:o.selector,target:o.target,snippet:o.snippet,chain:ch,rect:{x:r.left,y:r.top,w:r.width,h:r.height},vw:innerWidth},'*')},true);
+addEventListener('message',e=>{const d=e.data||{};
+if(d.__ab==='mode'){on=!!d.on;window.__abCommenting=on;if(!on)hideTag()}
+if(d.__ab==='pins'){document.querySelectorAll('.__ab-pin').forEach(n=>n.remove());(d.items||[]).forEach(it=>{const el=find(it.selector);if(!el)return;const r=el.getBoundingClientRect();const p=document.createElement('div');p.className='__ab-pin';p.dataset.id=it.n;p.textContent=it.n;if(it.text){const tp=document.createElement('span');tp.className='__ab-tip';tp.textContent=it.text;p.appendChild(tp)}p.style.left=Math.max(4,Math.min(r.left+scrollX+6,innerWidth-30))+'px';p.style.top=Math.max(4,r.top+scrollY-8)+'px';document.body.appendChild(p)})}
+if(d.__ab==='select'){setSel(find(d.selector))}
+if(d.__ab==='flash'){const el=find(d.selector);if(el){el.scrollIntoView({block:'nearest',behavior:'smooth'});el.classList.remove('__ab-flash');void el.offsetWidth;el.classList.add('__ab-flash');setTimeout(()=>el.classList.remove('__ab-flash'),1700)}}
+});
 parent.postMessage({__ab:'ready'},'*');})()</script>`;
 
-// 在内嵌多屏画布 (iframe) 中：将横向双指滑动、Ctrl/Cmd 捏合缩放、以及竖向滚到底时的滚轮顺滑透传给父级画布，避免光标划过手机框时画布“卡住不动”
+// 在内嵌多屏画布 (iframe) 中：将横向双指滑动、Ctrl/Cmd 捏合缩放（附带光标坐标，便于父级以光标为中心缩放）、竖向滚到底时的滚轮以及 Esc 透传给父级画布
 const CANVAS_BRIDGE = `<script>(()=>{if(window.self===window.top)return;
 addEventListener('wheel',e=>{
-  if(e.ctrlKey||e.metaKey){e.preventDefault();parent.postMessage({__ab:'canvas-wheel',dx:e.deltaX,dy:e.deltaY,zoom:true},'*');return}
+  if(e.ctrlKey||e.metaKey){e.preventDefault();parent.postMessage({__ab:'canvas-wheel',dx:e.deltaX,dy:e.deltaY,x:e.clientX,y:e.clientY,zoom:true},'*');return}
   const ax=Math.abs(e.deltaX),ay=Math.abs(e.deltaY);
-  if(ax>ay&&ax>0.5){e.preventDefault();parent.postMessage({__ab:'canvas-wheel',dx:e.deltaX,dy:0,zoom:false},'*');return}
+  if(ax>ay&&ax>0.5){e.preventDefault();parent.postMessage({__ab:'canvas-wheel',dx:e.deltaX,dy:0,x:e.clientX,y:e.clientY,zoom:false},'*');return}
   const sc=document.scrollingElement||document.documentElement;
   const maxY=Math.max(0,sc.scrollHeight-sc.clientHeight);
   const atTop=sc.scrollTop<=0&&e.deltaY<0;
   const atBot=sc.scrollTop>=maxY-1&&e.deltaY>0;
-  if(maxY<=2||atTop||atBot){parent.postMessage({__ab:'canvas-wheel',dx:e.deltaX,dy:e.deltaY,zoom:false},'*')}
+  if(maxY<=2||atTop||atBot){parent.postMessage({__ab:'canvas-wheel',dx:e.deltaX,dy:e.deltaY,x:e.clientX,y:e.clientY,zoom:false},'*')}
 },{passive:false});
-addEventListener('keydown',e=>{if(e.code==='Space'&&!e.target.closest('input,textarea,[contenteditable]')){parent.postMessage({__ab:'space',down:true},'*')}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){parent.postMessage({__ab:'esc'},'*');return}if(e.code==='Space'&&!e.target.closest('input,textarea,[contenteditable]')){parent.postMessage({__ab:'space',down:true},'*')}});
 addEventListener('keyup',e=>{if(e.code==='Space'){parent.postMessage({__ab:'space',down:false},'*')}});
 })()</script>`;
 

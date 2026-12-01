@@ -455,6 +455,16 @@ export class Project {
     this.writeJSON('feedback.json', this.feedback().filter((x) => x.id !== id));
   }
 
+  updateFeedback(id, text) {
+    const list = this.feedback();
+    const fb = list.find((x) => x.id === id);
+    if (!fb) return null;
+    fb.text = text;
+    fb.edited = new Date().toISOString();
+    this.writeJSON('feedback.json', list);
+    return fb;
+  }
+
   /* ---- 私有设计规范 / 品牌 Tokens / 组件库 ---- */
   get componentsDir() {
     return path.join(this.dir, 'components');

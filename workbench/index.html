@@ -92,7 +92,15 @@
       <svg class="ic-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5Z"/></svg>
     </button>
     <div class="zoom" id="zoomWrap" role="group" aria-label="缩放" hidden>
-      <button id="zoomOut" aria-label="缩小">−</button><span id="zoomVal">70%</span><button id="zoomIn" aria-label="放大">+</button>
+      <button id="zoomOut" aria-label="缩小" title="缩小（-）">−</button><button class="zoom-val" id="zoomVal" type="button" aria-haspopup="menu" title="缩放选项">70%</button><button id="zoomIn" aria-label="放大" title="放大（+）">+</button>
+      <div class="zoom-menu" id="zoomMenu" role="menu" hidden>
+        <button type="button" data-zm="fit"><span data-i18n-zm="fit">适应全部</span><kbd>⇧1</kbd></button>
+        <button type="button" data-zm="focus"><span data-i18n-zm="focus">适应当前屏</span><kbd>⇧2</kbd></button>
+        <i></i>
+        <button type="button" data-zm="0.5"><span>50%</span></button>
+        <button type="button" data-zm="1"><span>100%</span><kbd>⇧0</kbd></button>
+        <button type="button" data-zm="2"><span>200%</span></button>
+      </div>
     </div>
     <button class="tool" id="commentBtn" aria-pressed="false" title="批注模式（C）" hidden>
       <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></svg>批注
@@ -297,10 +305,30 @@
   </section>
 </main>
 
+<div class="canvas-bar" id="canvasBar" hidden>
+  <span class="cb-tip" id="cbTip">拖拽平移 · ⌘/Ctrl + 滚轮缩放 · 双击手机可交互</span>
+  <button class="cb-btn" id="cbPrev" type="button" title="上一屏（←）" aria-label="上一屏">‹</button>
+  <div class="cb-chips" id="cbChips"></div>
+  <button class="cb-btn" id="cbNext" type="button" title="下一屏（→）" aria-label="下一屏">›</button>
+  <span class="cb-sep"></span>
+  <div class="cb-seg" id="cbLayout" role="group" aria-label="布局">
+    <button type="button" data-l="row" title="单行布局"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="5" height="12" rx="1.5"/><rect x="9.5" y="6" width="5" height="12" rx="1.5"/><rect x="16.5" y="6" width="5" height="12" rx="1.5"/></svg></button>
+    <button type="button" data-l="grid" title="网格布局"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg></button>
+  </div>
+  <button class="cb-btn cb-fit" id="cbFit" type="button" title="适应全部（⇧1）"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span id="cbFitTxt">适应</span></button>
+</div>
+
 <aside class="drawer" id="drawer" aria-label="反馈" hidden>
   <div class="drawer-head">
     <b>批注</b>
-    <button class="x" id="drawerClose" aria-label="关闭">×</button>
+    <div class="drawer-head-acts">
+      <button class="drawer-copy" id="fbCopyAll" type="button" title="把待处理批注整理成一段话，粘贴给 AI">复制给 Agent</button>
+      <button class="x" id="drawerClose" aria-label="关闭">×</button>
+    </div>
+  </div>
+  <div class="fb-tabs" id="fbTabs" role="tablist">
+    <button type="button" data-t="open" class="is-on"><span class="fb-tab-lbl">待处理</span> <em id="fbTabOpen">0</em></button>
+    <button type="button" data-t="done"><span class="fb-tab-lbl">已完成</span> <em id="fbTabDone">0</em></button>
   </div>
   <p class="drawer-tip"><q>调用 get_feedback 处理批注</q></p>
   <ol class="fb-list" id="fbList"></ol>
@@ -314,12 +342,17 @@
 </div>
 
 <div class="composer" id="composer" hidden>
-  <div class="composer-target" id="cTarget"></div>
+  <div class="composer-head">
+    <span class="composer-screen" id="cScreen"></span>
+    <button class="x composer-x" id="cClose" type="button" aria-label="关闭">×</button>
+  </div>
+  <div class="composer-chain" id="cChain"></div>
   <textarea id="cText" rows="3" placeholder="输入修改意见…"></textarea>
+  <div class="composer-quick" id="cQuick"></div>
   <div class="composer-actions">
-    <span class="kbd">⌘ Enter</span>
-    <button id="cCancel">取消</button>
-    <button class="primary" id="cSend">保存</button>
+    <span class="kbd">Enter 保存 · Shift+Enter 换行</span>
+    <button id="cCancel" type="button">取消</button>
+    <button class="primary" id="cSend" type="button">保存</button>
   </div>
 </div>
 
