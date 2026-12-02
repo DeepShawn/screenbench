@@ -606,7 +606,7 @@ function render() {
     $('#detailEn').textContent = en
       ? `${sharedProjectData.screens?.length || 0} screens · Shared Live Preview`
       : `共 ${sharedProjectData.screens?.length || 0} 屏 · 云端公开预览`;
-    $('#applyBtn').textContent = en ? '🔗 Copy Share Link' : '🔗 复制分享链接';
+    $('#applyBtn').textContent = en ? 'Copy Link' : '复制链接';
     renderRail(sharedProjectData.screens || [], {
       isProject: false,
       styleId: sharedProjectData.style || 'calm',
@@ -621,8 +621,8 @@ function render() {
       ? (STYLE_SCENE_EN[ds.id] || ds.category || '')
       : (ds.en || '');
     $('#applyBtn').textContent = state.style === ds.id
-      ? (en ? '✓ Applied to Project' : '已应用到项目')
-      : (en ? 'Apply to My Project' : '应用到我的项目');
+      ? (en ? 'Applied' : '已应用')
+      : (en ? 'Apply Style' : '应用风格');
     renderRail(detailData.screens, {
       isProject: false,
       styleId: ds.id,
@@ -649,11 +649,11 @@ function render() {
         }
         if ($('#projCloudSyncBtn')) {
           $('#projCloudSyncBtn').hidden = false;
-          $('#projCloudSyncBtn').textContent = en ? '☁️ Sync Token' : '☁️ 同步口令';
+          $('#projCloudSyncBtn').textContent = en ? 'Sync Token' : '同步口令';
         }
         if ($('#projShareBtn')) {
           $('#projShareBtn').hidden = !cloudActiveProject.shareUrl;
-          $('#projShareBtn').textContent = en ? '🔗 Share Link' : '🔗 分享链接';
+          $('#projShareBtn').textContent = en ? 'Share' : '分享';
         }
         renderProjectPop();
         renderRail(cloudActiveProject.screens, {
@@ -675,11 +675,11 @@ function render() {
       if ($('#projNewQuickBtn')) $('#projNewQuickBtn').hidden = false;
       if ($('#projCloudSyncBtn')) {
         $('#projCloudSyncBtn').hidden = state.screens.length === 0;
-        $('#projCloudSyncBtn').textContent = en ? '☁️ Sync Cloud' : '☁️ 同步云端';
+        $('#projCloudSyncBtn').textContent = en ? 'Sync Cloud' : '同步云端';
       }
       if ($('#projShareBtn')) {
         $('#projShareBtn').hidden = !state.cloudShareUrl;
-        $('#projShareBtn').textContent = en ? '🔗 Share Link' : '🔗 分享链接';
+        $('#projShareBtn').textContent = en ? 'Share' : '分享';
       }
       renderProjectPop();
       renderRail(state.screens, { isProject: true, styleId: state.style, isShowcase: false });
@@ -3529,6 +3529,14 @@ function refreshProCopyBadges() {
   });
 }
 
+function setMenuLbl(sel, txt) {
+  const el = $(sel);
+  if (!el) return;
+  const lbl = el.querySelector('.am-lbl');
+  if (lbl) lbl.textContent = txt;
+  else el.textContent = txt;
+}
+
 function renderAuthUi() {
   const btn = $('#authBtn');
   if (!btn) return;
@@ -3540,8 +3548,8 @@ function renderAuthUi() {
     if ($('#topBuyBtn')) {
       $('#topBuyBtn').hidden = false;
       $('#topBuyBtn').textContent = localInstalled
-        ? (abLang === 'en' ? '★ Pro' : '★ Pro 已激活')
-        : (abLang === 'en' ? 'Unlock Pro' : '解锁 Pro');
+        ? 'PRO'
+        : (abLang === 'en' ? 'Pro $14.9' : 'Pro ¥99');
     }
     return;
   }
@@ -3561,7 +3569,8 @@ function renderAuthUi() {
   const isPro = currentProfile?.tier === 'pro' || proUnlocked;
   const isOwner = Boolean(proEntitlement?.isAdmin);
   btn.className = 'auth-btn is-user';
-  btn.innerHTML = `${avatar ? `<img class="auth-avatar" src="${esc(avatar)}" referrerpolicy="no-referrer" alt="">` : `<span class="auth-avatar">${esc(name.slice(0, 1).toUpperCase())}</span>`}<span>${esc(name)}</span><span class="auth-tier-pill${isPro ? ' is-pro' : ''}">${isPro ? 'PRO' : 'FREE'}</span>`;
+  btn.title = `${name} (${currentUser.email || ''})`;
+  btn.innerHTML = `${avatar ? `<img class="auth-avatar" src="${esc(avatar)}" referrerpolicy="no-referrer" alt="">` : `<span class="auth-avatar">${esc(name.slice(0, 1).toUpperCase())}</span>`}${isPro ? '<span class="auth-tier-pill is-pro">PRO</span>' : ''}<svg class="auth-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>`;
   if ($('#authMenuName')) $('#authMenuName').textContent = name;
   if ($('#authMenuEmail')) $('#authMenuEmail').textContent = currentUser.email || '';
   if ($('#authMenuTier')) {
@@ -3570,25 +3579,21 @@ function renderAuthUi() {
   }
   if ($('#authAdminBtn')) {
     $('#authAdminBtn').hidden = !isOwner;
-    $('#authAdminBtn').textContent = abLang === 'en' ? '🛡️ Admin Console' : '🛡️ 管理后台';
+    setMenuLbl('#authAdminBtn', abLang === 'en' ? 'Admin Console' : '管理后台');
   }
   if ($('#authUpgradeBtn')) {
-    $('#authUpgradeBtn').textContent = isPro
-      ? (abLang === 'en' ? '✓ Pro Unlocked' : '✓ Pro 已开通')
-      : (abLang === 'en' ? 'Unlock Pro · $14.9' : '解锁 Pro · ¥99');
-  }
-  if ($('#authDownloadProBtn')) {
-    $('#authDownloadProBtn').hidden = !isPro;
-    $('#authDownloadProBtn').textContent = abLang === 'en' ? '⬇ Download Pro Pack' : '⬇ 下载 Pro 资产包';
+    $('#authUpgradeBtn').hidden = isPro;
+    $('#authUpgradeBtn').classList.toggle('is-pro-act', !isPro);
+    setMenuLbl('#authUpgradeBtn', abLang === 'en' ? 'Upgrade to Pro' : '升级 Pro · ¥99');
   }
   if ($('#authSyncTokBtn')) {
     $('#authSyncTokBtn').hidden = false;
-    $('#authSyncTokBtn').textContent = abLang === 'en' ? '☁️ Copy Cloud Sync Token' : '☁️ 复制云同步口令';
+    setMenuLbl('#authSyncTokBtn', abLang === 'en' ? 'Cloud Sync Token' : '云同步口令');
   }
   if ($('#authLicenseBtn')) {
     const lk = proEntitlement?.licenseKey;
     $('#authLicenseBtn').hidden = !(isPro && lk);
-    if (lk) $('#authLicenseBtn').textContent = abLang === 'en' ? '📋 Copy CLI Unlock Cmd' : '📋 复制 CLI 激活命令';
+    if (lk) setMenuLbl('#authLicenseBtn', abLang === 'en' ? 'CLI License Key' : 'CLI 激活命令');
   }
   if ($('#authResetTestBtn')) {
     $('#authResetTestBtn').hidden = !(isOwner && isPro);
@@ -4040,9 +4045,9 @@ function applyWorkbenchLang(nextLang) {
   if ($('#projPopNewBtn')) $('#projPopNewBtn').textContent = en ? '+ New' : '+ 新建';
   if ($('#projRenameBtn')) $('#projRenameBtn').textContent = en ? 'Rename' : '重命名';
 
-  if ($('#authAgentSetupBtn')) $('#authAgentSetupBtn').textContent = en ? '⚡ Agent Setup' : '⚡ Agent 接入';
-  if ($('#authResetTestBtn')) $('#authResetTestBtn').textContent = en ? '🔄 Reset to Free' : '🔄 重置为普通用户';
-  if ($('#authLogoutBtn')) $('#authLogoutBtn').textContent = en ? 'Sign out' : '退出登录';
+  setMenuLbl('#authAgentSetupBtn', en ? 'Agent Setup' : 'Agent 接入');
+  setMenuLbl('#authResetTestBtn', en ? 'Reset to Free' : '重置为普通用户');
+  setMenuLbl('#authLogoutBtn', en ? 'Sign out' : '退出登录');
 
   const authDivSpan = $('#authModal .auth-divider span');
   if (authDivSpan) authDivSpan.textContent = en ? 'or email magic link' : '或邮箱免密链接';
@@ -4091,7 +4096,7 @@ function applyWorkbenchLang(nextLang) {
 
   if ($('#backBtn')) $('#backBtn').textContent = en ? '← Back' : '← 返回';
   if ($('#copyStyleBtn')) $('#copyStyleBtn').textContent = en ? 'Copy Code' : '复制源码';
-  if ($('#applyBtn')) $('#applyBtn').textContent = en ? 'Apply' : '应用到项目';
+  if ($('#applyBtn')) $('#applyBtn').textContent = en ? 'Apply Style' : '应用风格';
 
   if (!currentUser && $('#authBtn')) $('#authBtn').textContent = en ? 'Sign in' : '登录';
   const authH2 = $('#authModalTitle, #authModal h2');
