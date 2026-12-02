@@ -183,6 +183,7 @@ export function buildDesignContextText(project, wbUrl = 'http://localhost:4310/#
     `\n---\n# 当前风格完整 Design Tokens 与招牌样式（tokens.css）\n\`\`\`css\n${tokensCss.trim()}\n\`\`\``,
     refScreens ? `\n---\n# ★ 当前风格官方标杆参考屏源码（请严格对齐同等级别的空间结构、组件密度与精致排版！）\n${refScreens}` : '',
     `\n---\n${readDoc('components.md')}`,
+    style.materials || screens.some((sc) => sc.platform && sc.platform !== 'ios') ? `\n---\n${readDoc('materials.md')}` : '',
     `\n---\n${readDoc('rules.md')}`,
     `\n---\n# 已有页面（${screens.length}）\n${screens.map((s) => `- ${s.name}：${s.title}`).join('\n') || '（暂无）'}`,
   ]
@@ -371,7 +372,7 @@ export async function startMcp({ dir, port, explicitDir = false }) {
     {
       title: '写入页面',
       description:
-        '创建或覆盖一屏页面。html 是 <body> 内的片段（不要写 <html>/<head>/<style>，不要写状态栏），只使用组件词汇里的 class 和 CSS 变量，图标用 <i data-icon="名称"></i>。工作台会实时显示。',
+        '创建或覆盖一屏页面。html 是 <body> 内的片段（不要写 <html>/<head>/<style>，不要写状态栏），只使用组件词汇里的 class 和 CSS 变量，图标用 <i data-icon="名称"></i>。目标平台非 iOS 时在片段第一行写 <!-- platform: android --> 或 <!-- platform: web -->（决定状态栏、样机外框与毛玻璃/液态玻璃的降级）。工作台会实时显示。',
       inputSchema: {
         name: z.string().describe('页面名，小写+数字+连字符，带两位序号前缀，如 01-home、02-menu'),
         title: z.string().describe('页面中文标题，如 首页'),

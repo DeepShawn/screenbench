@@ -1,0 +1,36 @@
+<!-- title: 空气质量（Android） -->
+<!-- platform: android -->
+<span class="fr-dusk" hidden></span>
+<header class="appbar">
+  <div class="appbar-left"><button class="icon-btn" aria-label="返回"><i data-icon="arrow-left"></i></button></div>
+  <div class="appbar-title is-left">空气质量</div>
+  <div class="appbar-right"><button class="icon-btn" aria-label="更多"><i data-icon="more"></i></button></div>
+</header>
+
+<main class="page" style="gap:14px;padding-top:6px">
+  <section class="frost is-dark" style="padding:18px;display:flex;gap:18px;align-items:center">
+    <div class="fr-gauge-wrap">
+      <div class="fr-gauge"></div>
+      <div class="fr-gauge-val"><b class="t-num" style="font-size:34px;font-weight:600;line-height:1">68</b><span class="t-caption vib-2" style="color:inherit">AQI · 良</span></div>
+    </div>
+    <div class="stack" style="--gap:6px">
+      <span class="t-heading">敏感人群减少久留户外</span>
+      <span class="t-caption vib-2" style="color:inherit">首要污染物 PM2.5，预计 21 时后随东南风扩散好转。</span>
+    </div>
+  </section>
+
+  <div class="grid-3">
+    <section class="frost is-dark is-thin" style="padding:12px 14px"><span class="t-label vib-3">PM2.5</span><div class="stat-value" style="font-size:22px;margin-top:6px">46</div><span class="t-caption vib-2" style="color:inherit">μg/m³</span></section>
+    <section class="frost is-dark is-thin" style="padding:12px 14px"><span class="t-label vib-3">PM10</span><div class="stat-value" style="font-size:22px;margin-top:6px">71</div><span class="t-caption vib-2" style="color:inherit">μg/m³</span></section>
+    <section class="frost is-dark is-thin" style="padding:12px 14px"><span class="t-label vib-3">O₃</span><div class="stat-value" style="font-size:22px;margin-top:6px">88</div><span class="t-caption vib-2" style="color:inherit">μg/m³</span></section>
+  </div>
+
+  <section class="frost is-dark is-thick" style="padding:6px 16px">
+    <div class="list">
+      <div class="list-item" style="border-color:rgba(255,255,255,.1)"><div class="list-main"><span class="list-title">晨跑</span><span class="list-sub" style="color:rgba(255,255,255,.62)">明早 6–8 时 AQI 42，适宜</span></div><span class="tag" style="background:rgba(69,211,155,.2);color:#7ff0c0">推荐</span></div>
+      <div class="list-item" style="border-color:rgba(255,255,255,.1)"><div class="list-main"><span class="list-title">开窗通风</span><span class="list-sub" style="color:rgba(255,255,255,.62)">建议 21 时之后</span></div><span class="tag" style="background:rgba(255,210,90,.2);color:#ffd977">稍后</span></div>
+      <div class="list-item"><div class="list-main"><span class="list-title">过敏提醒</span><span class="list-sub" style="color:rgba(255,255,255,.62)">悬铃木花粉偏高</span></div><div class="switch is-on"></div></div>
+    </div>
+  </section>
+  <p class="t-caption" style="color:rgba(255,255,255,.62)">Android 端：同一套毛玻璃自动提高不透明度、降低模糊（RenderEffect 仅 Android 12+ 可用），并换用 Roboto 字体与打孔屏状态栏。</p>
+</main>

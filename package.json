@@ -39,6 +39,7 @@
     "workbench/",
     "docs/components.md",
     "docs/rules.md",
+    "docs/materials.md",
     "dist-mcp-app/",
     "previews-free/",
     "styles/_base.css",
@@ -65,7 +66,9 @@
     "styles/citrus/",
     "styles/crystal/",
     "styles/sunny/",
-    "styles/limeclub/"
+    "styles/limeclub/",
+    "styles/frosted/",
+    "styles/liquidglass/"
   ],
   "scripts": {
     "serve": "node bin/appbench.js serve",

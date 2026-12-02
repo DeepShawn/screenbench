@@ -45,6 +45,18 @@ When you ask an AI agent for *"a clean modern app UI"*, screen 1 looks passable 
 
 ---
 
+## Frosted Glass & Liquid Glass (Apple · Android · Web)
+
+Two material styles — **`frosted`** (毛玻璃) and **`liquidglass`** (液态玻璃) — plus a shared material layer in `styles/_base.css` that every style can use. The rules follow Apple's HIG *Materials* / *Liquid Glass* pages as curated by [dickwu/apple-design-skill](https://github.com/dickwu/apple-design-skill):
+
+- **Frosted = content layer** — `.frost` with `.is-ultrathin / .is-thin / regular / .is-thick`, vibrancy text levels `.vib-1/2/3`.
+- **Liquid Glass = functional layer only** — `.glass` (`.is-clear`, `.is-dim` 35% dimming, `.is-tinted`), floating tab bar `.tabbar.is-floating.glass`, mini-player `.glass-accessory`, `.glass-group`, `.glass-menu`, `.scroll-edge`.
+- **Target platform per screen** — put `<!-- platform: ios | android | web -->` at the top of a screen. Android gets a punch-hole status bar, Roboto, a Material 3 navigation bar and lighter, more opaque glass; Web drops system chrome. The canvas switches the device frame to match.
+- **Accessibility built in** — `prefers-reduced-transparency`, `prefers-contrast: more`, `prefers-reduced-motion`, and a no-`backdrop-filter` fallback.
+- **Native code mapping** — [`docs/materials.md`](./docs/materials.md) maps every class to SwiftUI / UIKit / AppKit, Jetpack Compose / Haze, Flutter, React Native and CSS / Electron / Tauri.
+
+---
+
 ## 30-Second Quickstart
 
 ### 1. Install Globally via npm

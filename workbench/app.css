@@ -160,6 +160,10 @@ body.is-dark.is-rail-view .stage{background-color:#0d0d0f;background-image:radia
 .device{position:relative;width:414px;height:868px}
 .bezel{width:414px;height:868px;padding:12px;border-radius:62px;background:linear-gradient(145deg,#2a2a2d 0%,#101012 35%,#1a1a1d 70%,#0b0b0d 100%);box-shadow:0 0 0 1.5px rgba(255,255,255,.18) inset,0 0 0 1px rgba(0,0,0,.45),0 34px 66px -22px rgba(0,0,0,.34),0 14px 26px -12px rgba(0,0,0,.22);transition:box-shadow .25s var(--ease)}
 .bezel iframe{display:block;width:390px;height:844px;border:0;border-radius:50px;background:#fff}
+.phone[data-platform=android] .bezel{border-radius:44px;background:linear-gradient(145deg,#26272b 0%,#121315 40%,#1d1e21 100%)}
+.phone[data-platform=android] .bezel iframe{border-radius:32px}
+.phone[data-platform=web] .bezel{border-radius:24px;background:linear-gradient(180deg,#d9dade 0%,#c4c5ca 100%);box-shadow:0 0 0 1px rgba(0,0,0,.08) inset,0 30px 60px -24px rgba(0,0,0,.3)}
+.phone[data-platform=web] .bezel iframe{border-radius:12px}
 body.is-rail-view .bezel iframe,body.is-rail-view .bezel img{pointer-events:none}
 body.commenting .bezel iframe,.phone.is-live .bezel iframe{pointer-events:auto}
 body.is-dark .mini-bezel,body.is-dark .bezel{background:linear-gradient(145deg,#3f4148 0%,#1c1d22 45%,#2c2e35 78%,#16171b 100%)!important;box-shadow:0 0 0 2px rgba(255,255,255,.38) inset,0 0 0 1.5px rgba(255,255,255,.22),0 34px 68px -20px rgba(0,0,0,.9),0 0 28px -10px rgba(255,255,255,.14)!important}

@@ -144,6 +144,13 @@ export const slug = (s) =>
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
 
+// 屏幕片段顶部可写 <!-- platform: ios | android | web -->，工作台据此切换样机外框
+export const platformOf = (html) => {
+  const m = String(html || '').match(/<!--\s*platform:\s*([a-z]+)\s*-->/i);
+  const p = m ? m[1].toLowerCase() : 'ios';
+  return ['ios', 'android', 'web'].includes(p) ? p : 'ios';
+};
+
 export function listShowcase(id) {
   const dir = path.join(styleDir(id), 'showcase');
   if (!fs.existsSync(dir)) return [];
@@ -155,7 +162,7 @@ export function listShowcase(id) {
       const html = fs.readFileSync(path.join(dir, f), 'utf8');
       const m = html.match(/<!--\s*title:\s*(.*?)\s*-->/);
       const name = f.slice(0, -5);
-      return { name, title: m ? m[1] : name, mtime: fs.statSync(path.join(dir, f)).mtimeMs };
+      return { name, title: m ? m[1] : name, platform: platformOf(html), mtime: fs.statSync(path.join(dir, f)).mtimeMs };
     });
 }
 
@@ -402,7 +409,7 @@ export class Project {
         const m = html.match(/<!--\s*title:\s*(.*?)\s*-->/);
         const name = f.slice(0, -5);
         const fileMtime = fs.statSync(full).mtimeMs;
-        return { name, title: m ? m[1] : name, mtime: Math.max(fileMtime, assetMax) };
+        return { name, title: m ? m[1] : name, platform: platformOf(html), mtime: Math.max(fileMtime, assetMax) };
       });
   }
 
