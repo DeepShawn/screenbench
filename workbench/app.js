@@ -561,15 +561,22 @@ function render() {
 
   // top bar center & tools
   const isRail = hasProjectRail || view === 'detail' || view === 'share';
+  const canAnnotate = (!IS_PUBLIC_DEMO && view === 'project') || (IS_PUBLIC_DEMO && (hasProjectRail || view === 'share'));
   document.body.classList.toggle('is-rail-view', isRail);
   $('#cats').hidden = view !== 'gallery';
   $('#detailBar').hidden = view !== 'detail' && view !== 'share';
   $('#projBar').hidden = IS_PUBLIC_DEMO ? !(view === 'project' && Boolean(currentUser) && cloudProjects.length > 0) : (view !== 'project' && view !== 'system');
   $('#canvasBar').hidden = !isRail;
-  if (!isRail) { exitLive(); closePinPop(); if ($('#zoomMenu')) $('#zoomMenu').hidden = true; }
-  $('#commentBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
-  $('#qrBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
-  $('#fbBtn').hidden = IS_PUBLIC_DEMO || view !== 'project';
+  if (!isRail) { exitLive(); closePinPop(); if ($('#zoomMenu')) $('#zoomMenu').hidden = true; if ($('#qrPop')) { $('#qrPop').hidden = true; $('#qrBtn')?.setAttribute('aria-expanded', 'false'); } }
+  if (!canAnnotate) {
+    if (commenting) setCommenting(false);
+    if (!$('#drawer').hidden) setDrawer(false);
+  } else if (IS_PUBLIC_DEMO) {
+    state.feedback = loadCloudFeedback();
+  }
+  $('#commentBtn').hidden = !canAnnotate;
+  $('#qrBtn').hidden = !isRail;
+  $('#fbBtn').hidden = !canAnnotate;
 
   if ($('#copyStyleBtn')) $('#copyStyleBtn').hidden = view === 'share';
 
@@ -1499,6 +1506,41 @@ $('#compGrid').addEventListener('click', async (e) => {
 const pad2 = (n) => String(n).padStart(2, '0');
 let pinPopId = 0;
 let pinPopEditing = false;
+
+function canAnnotateView() {
+  if (!IS_PUBLIC_DEMO) return view === 'project';
+  return (view === 'project' && Boolean(currentUser) && (cloudActiveProject?.screens?.length || 0) > 0) || (view === 'share' && (sharedProjectData?.screens?.length || 0) > 0);
+}
+function activeScreensList() {
+  if (view === 'share' && sharedProjectData?.screens) return sharedProjectData.screens;
+  if (IS_PUBLIC_DEMO && view === 'project' && cloudActiveProject?.screens) return cloudActiveProject.screens;
+  return state?.screens || [];
+}
+function cloudFbKey() {
+  if (view === 'share' && sharedProjectData) return `ab-cloud-fb:share:${sharedProjectData.shareToken || sharedProjectData.slug || 'default'}`;
+  if (cloudActiveProject) return `ab-cloud-fb:proj:${cloudActiveProject.slug || cloudActiveProject.name || 'default'}`;
+  return 'ab-cloud-fb:default';
+}
+function loadCloudFeedback() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(cloudFbKey()) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+function saveCloudFeedback(list) {
+  try { localStorage.setItem(cloudFbKey(), JSON.stringify(list)); } catch {}
+  if (state) state.feedback = list;
+}
+
+const CLOUD_INSPECTOR_SNIPPET = `<style>.__ab-hover{outline:2px solid #2f6bff!important;outline-offset:-2px;cursor:crosshair!important}.__ab-sel{outline:2px solid #2f6bff!important;outline-offset:-2px;box-shadow:0 0 0 5px rgba(47,107,255,.2)!important}.__ab-flash{animation:__abfl 1.6s ease 1!important}@keyframes __abfl{0%,100%{box-shadow:0 0 0 0 rgba(47,107,255,0)}25%,65%{box-shadow:0 0 0 4px #2f6bff,0 0 0 10px rgba(47,107,255,.22)}}.__ab-tag{position:fixed;z-index:10001;pointer-events:none;padding:2px 7px;border-radius:6px;background:#2f6bff;color:#fff;font:600 11px/17px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(47,107,255,.35)}.__ab-marquee,.__ab-box-hl{position:fixed;z-index:10002;pointer-events:none;border:2px dashed #2f6bff;background:rgba(47,107,255,.12);border-radius:8px;box-sizing:border-box}.__ab-box-hl{border-style:solid;box-shadow:0 0 0 4px rgba(47,107,255,.18)}</style><script>(()=>{if(window.__abInspectorBooted)return;window.__abInspectorBooted=true;let on=false,cur=null,picked=null,pinItems=[],drag=null,suppressClick=false,syncT=0;const tag=document.createElement('div');tag.className='__ab-tag';tag.style.display='none';document.body.appendChild(tag);const marq=document.createElement('div');marq.className='__ab-marquee';marq.style.display='none';document.body.appendChild(marq);const boxHl=document.createElement('div');boxHl.className='__ab-box-hl';boxHl.style.display='none';document.body.appendChild(boxHl);const cls=el=>[...el.classList].filter(x=>!x.startsWith('__ab'));const sel=el=>{const parts=[];while(el&&el.nodeType===1&&!el.classList.contains('screen')&&el!==document.body){let s=el.tagName.toLowerCase();const p=el.parentElement;if(p){const same=[...p.children].filter(c=>c.tagName===el.tagName);if(same.length>1)s+=':nth-of-type('+(same.indexOf(el)+1)+')'}const c=cls(el)[0];if(c)s+='.'+c;parts.unshift(s);el=p}return parts.length?'.screen > '+parts.join(' > '):'.screen'};const short=el=>{const c=cls(el)[0];return el.tagName.toLowerCase()+(c?'.'+c:'')};const label=el=>{const t=(el.innerText||el.getAttribute('aria-label')||el.getAttribute('alt')||'').split(/\\s+/).join(' ').trim();const c=cls(el).join('.');return(c?'.'+c:el.tagName.toLowerCase())+(t?' 「'+t.slice(0,40)+'」':'')};const isRoot=el=>!el||el===document.body||el===document.documentElement||el.classList.contains('screen');const info=el=>{const had=[el.classList.contains('__ab-hover'),el.classList.contains('__ab-sel')];el.classList.remove('__ab-hover','__ab-sel');const o={selector:sel(el),target:label(el),short:short(el),snippet:el.outerHTML.slice(0,400)};if(had[0])el.classList.add('__ab-hover');if(had[1])el.classList.add('__ab-sel');return o};const chain=el=>{const out=[];let n=el;while(!isRoot(n)&&out.length<5){out.push(info(n));n=n.parentElement}return out};const find=s=>{try{return s?document.querySelector(s):null}catch(_){return null}};const setSel=el=>{if(picked)picked.classList.remove('__ab-sel');picked=el||null;if(picked)picked.classList.add('__ab-sel')};const showBoxHl=b=>{if(!b){boxHl.style.display='none';return}boxHl.style.left=b.x+'px';boxHl.style.top=(b.y-scrollY)+'px';boxHl.style.width=b.w+'px';boxHl.style.height=b.h+'px';boxHl.style.display='block'};const hideTag=()=>{tag.style.display='none';if(cur)cur.classList.remove('__ab-hover');cur=null};const emitPinRects=()=>{const rects=[];for(const it of pinItems){if(it.box){const y=it.box.y-scrollY;if(y+it.box.h>=0&&y<=innerHeight)rects.push({id:it.n,x:Math.max(12,Math.min(innerWidth-12,it.box.x+it.box.w-4)),y:Math.max(12,Math.min(innerHeight-12,y+4)),box:{x:it.box.x,y,w:it.box.w,h:it.box.h}})}else if(it.selector){const el=find(it.selector);if(!el)continue;const r=el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)continue;rects.push({id:it.n,x:Math.max(14,Math.min(innerWidth-14,r.left+10)),y:Math.max(14,Math.min(innerHeight-14,r.top+10)),rect:{x:r.left,y:r.top,w:r.width,h:r.height}})}else{rects.push({id:it.n,x:innerWidth-26,y:56,whole:true})}}parent.postMessage({__ab:'pin-rects',rects},'*')};const schedPins=()=>{clearTimeout(syncT);syncT=setTimeout(emitPinRects,24)};addEventListener('scroll',schedPins,{passive:true});addEventListener('resize',schedPins,{passive:true});addEventListener('mouseover',e=>{if(!on||drag)return;const t=e.target;if(cur)cur.classList.remove('__ab-hover');cur=t;if(isRoot(t)){tag.style.display='none';return}t.classList.add('__ab-hover');const r=t.getBoundingClientRect();tag.textContent=short(t)+'  '+Math.round(r.width)+'×'+Math.round(r.height);tag.style.display='block';tag.style.top=(r.top>22?r.top-21:Math.min(innerHeight-20,r.bottom+3))+'px';tag.style.left=Math.max(2,Math.min(innerWidth-tag.offsetWidth-2,r.left))+'px'});document.addEventListener('mouseleave',hideTag);addEventListener('pointerdown',e=>{if(!on||e.button!==0)return;drag={x0:e.clientX,y0:e.clientY,x1:e.clientX,y1:e.clientY,moved:false,target:e.target};e.preventDefault()},true);addEventListener('pointermove',e=>{if(!drag)return;drag.x1=e.clientX;drag.y1=e.clientY;const dx=drag.x1-drag.x0,dy=drag.y1-drag.y0;if(!drag.moved&&Math.hypot(dx,dy)>10){drag.moved=true;hideTag()}if(!drag.moved)return;const x=Math.min(drag.x0,drag.x1),y=Math.min(drag.y0,drag.y1),w=Math.abs(dx),h=Math.abs(dy);marq.style.left=x+'px';marq.style.top=y+'px';marq.style.width=w+'px';marq.style.height=h+'px';marq.style.display='block';tag.textContent='区域  '+Math.round(w)+'×'+Math.round(h);tag.style.display='block';tag.style.left=Math.max(2,Math.min(innerWidth-90,x))+'px';tag.style.top=(y>22?y-21:y+h+4)+'px'},true);addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;marq.style.display='none';if(!d.moved)return;suppressClick=true;setTimeout(()=>{suppressClick=false},80);const x=Math.max(0,Math.round(Math.min(d.x0,d.x1))),y=Math.max(0,Math.round(Math.min(d.y0,d.y1))),w=Math.max(12,Math.round(Math.abs(d.x1-d.x0))),h=Math.max(12,Math.round(Math.abs(d.y1-d.y0)));tag.style.display='none';const box={x,y:Math.round(y+scrollY),w,h};const midEl=document.elementFromPoint(x+w/2,y+h/2);const snip=(midEl&&!isRoot(midEl))?midEl.outerHTML.slice(0,400):'';setSel(null);showBoxHl(box);parent.postMessage({__ab:'pick',selector:null,target:'框选区域 ('+x+','+Math.round(y+scrollY)+' · '+w+'×'+h+')',snippet:snip,chain:[],box,rect:{x,y,w,h},vw:innerWidth},'*')},true);addEventListener('click',e=>{if(!on)return;e.preventDefault();e.stopPropagation();if(suppressClick)return;const el=e.target;if(isRoot(el))return;showBoxHl(null);const o=info(el);const ch=chain(el);setSel(el);tag.style.display='none';const r=el.getBoundingClientRect();parent.postMessage({__ab:'pick',selector:o.selector,target:o.target,snippet:o.snippet,chain:ch,rect:{x:r.left,y:r.top,w:r.width,h:r.height},vw:innerWidth},'*')},true);addEventListener('message',e=>{const d=e.data||{};if(d.__ab==='mode'){on=!!d.on;window.__abCommenting=on;if(!on){hideTag();marq.style.display='none';drag=null}}if(d.__ab==='pins'){pinItems=Array.isArray(d.items)?d.items:[];emitPinRects()}if(d.__ab==='select'){setSel(find(d.selector));showBoxHl(d.box||null)}if(d.__ab==='flash'){if(d.box){window.scrollTo({top:Math.max(0,d.box.y-120),behavior:'smooth'});showBoxHl(d.box);boxHl.classList.remove('__ab-flash');void boxHl.offsetWidth;boxHl.classList.add('__ab-flash');setTimeout(()=>{boxHl.classList.remove('__ab-flash');showBoxHl(null)},1700)}else{const el=find(d.selector);if(el){el.scrollIntoView({block:'nearest',behavior:'smooth'});el.classList.remove('__ab-flash');void el.offsetWidth;el.classList.add('__ab-flash');setTimeout(()=>el.classList.remove('__ab-flash'),1700)}}}});parent.postMessage({__ab:'ready'},'*')})()</script>`;
+
+function injectCloudInspector(html) {
+  const s = String(html || '');
+  if (!s || s.includes('__ab-tag')) return s;
+  return /<\/body>/i.test(s) ? s.replace(/<\/body>/i, `${CLOUD_INSPECTOR_SNIPPET}</body>`) : `${s}${CLOUD_INSPECTOR_SNIPPET}`;
+}
 function frameEntryBySource(src) {
   return [...frames.entries()].find(([, f]) => f.iframe?.contentWindow === src) || null;
 }
@@ -1563,11 +1605,12 @@ function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
     const capBtn = f.el.querySelector('.cap-btn');
     const capCopy = f.el.querySelector('.cap-copy');
     const capLive = f.el.querySelector('.cap-live');
-    capBtn.hidden = !isProject;
+    const canAnn = canAnnotateView();
+    capBtn.hidden = !canAnn;
     capBtn.textContent = en ? 'Annotate' : '整屏批注';
     capCopy.hidden = !isShowcase;
     capCopy.textContent = en ? 'Copy for AI' : '复制此屏给 AI';
-    const open = isProject ? state.feedback.filter((x) => !x.resolved && x.screen === s.name).length : 0;
+    const open = canAnn ? (state.feedback || []).filter((x) => !x.resolved && x.screen === s.name).length : 0;
     f.el.querySelector('.pins').textContent = open ? (en ? `${open} notes` : `${open} 条批注`) : '';
     const bezel = f.el.querySelector('.bezel');
     if (typeof s.renderedHtml === 'string' && s.renderedHtml) {
@@ -1576,7 +1619,9 @@ function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
         f.src = docSig;
         bezel.innerHTML = `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" title="${esc(s.title)}"></iframe>`;
         f.iframe = bezel.querySelector('iframe');
-        f.iframe.srcdoc = s.renderedHtml;
+        f.iframe.srcdoc = injectCloudInspector(s.renderedHtml);
+      } else if (canAnn) {
+        syncFrame(key, s.name);
       }
     } else if (s.previewImg) {
       if (f.src !== s.previewImg) {
@@ -1614,12 +1659,12 @@ function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
 
 function syncFrame(key, name) {
   const f = frames.get(key);
-  if (!f?.iframe?.contentWindow || !state || view !== 'project') {
+  if (!f?.iframe?.contentWindow || !state || !canAnnotateView()) {
     if (f?.pinLayer) f.pinLayer.innerHTML = '';
     return;
   }
   const screenName = name || f.screenName || key.split(':').slice(2).join(':');
-  const items = state.feedback
+  const items = (state.feedback || [])
     .filter((x) => !x.resolved && x.screen === screenName)
     .map((x) => ({ selector: x.selector || null, box: x.box || null, n: x.id, text: String(x.text || '').slice(0, 160) }));
   f.iframe.contentWindow.postMessage({ __ab: 'mode', on: commenting }, '*');
@@ -1629,7 +1674,7 @@ const syncAll = () => { for (const k of frames.keys()) syncFrame(k); };
 
 function renderFramePins(f, rects) {
   const layer = f?.pinLayer;
-  if (!layer || !state || view !== 'project') return;
+  if (!layer || !state || !canAnnotateView()) return;
   const openMap = new Map(state.feedback.filter((x) => !x.resolved).map((x) => [x.id, x]));
   const frag = document.createDocumentFragment();
   let wholeIdx = 0;
@@ -1868,7 +1913,7 @@ let cbSig = '';
 function renderCanvasBar(list, isProject) {
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   const notesBy = {};
-  if (isProject) for (const f of state.feedback || []) if (!f.resolved) notesBy[f.screen] = (notesBy[f.screen] || 0) + 1;
+  if (isProject || canAnnotateView()) for (const f of state.feedback || []) if (!f.resolved) notesBy[f.screen] = (notesBy[f.screen] || 0) + 1;
   const sig = `${en}|${list.map((s) => `${s.name}:${s.title}:${notesBy[s.name] || 0}`).join('|')}`;
   if (sig === cbSig) return;
   cbSig = sig;
@@ -2185,7 +2230,7 @@ $('#commentBtn').addEventListener('click', () => setCommenting(!commenting));
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin && e.origin !== 'null') return;
   const d = e.data || {};
-  if (view !== 'project') return;
+  if (!canAnnotateView()) return;
   const entry = frameEntryBySource(e.source);
   if (!entry) return;
   if (d.__ab === 'ready') {
@@ -2254,7 +2299,7 @@ function setComposerTarget(i) {
 }
 function renderComposerHead() {
   const en = typeof abLang !== 'undefined' && abLang === 'en';
-  const title = state?.screens?.find((s) => s.name === pending.screen)?.title || pending.screen;
+  const title = activeScreensList().find((s) => s.name === pending.screen)?.title || pending.screen;
   const tgt = pending.selector ? pending.target : pending.box ? pending.target : en ? 'Whole screen' : '整屏';
   $('#cScreen').innerHTML = `<b>${esc(title)}</b> · ${esc(tgt)}`;
   const chain = pending.chain || [];
@@ -2338,6 +2383,16 @@ async function sendComment() {
   const btn = $('#cSend');
   btn.disabled = true;
   try {
+    if (IS_PUBLIC_DEMO) {
+      const list = loadCloudFeedback();
+      const id = list.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1;
+      list.push({ id, created: new Date().toISOString(), resolved: false, screen, selector: selector || null, target: target || '整屏', snippet: snippet || '', ...(box ? { box } : {}), text });
+      saveCloudFeedback(list);
+      closeComposer();
+      render();
+      toast(abLang === 'en' ? 'Note saved · click "Copy for Agent" in Feedback to send to your AI' : '已记录 · 可继续批注，或在「反馈」中一键复制给 Agent');
+      return;
+    }
     const r = await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ screen, selector, target, snippet, ...(box ? { box } : {}), text }) });
     if (!r.ok) throw new Error(String(r.status));
     closeComposer();
@@ -2390,7 +2445,7 @@ function renderPinPop() {
   const fb = state?.feedback?.find((x) => x.id === pinPopId);
   if (!fb) { closePinPop(); return; }
   const en = typeof abLang !== 'undefined' && abLang === 'en';
-  const title = state.screens.find((s) => s.name === fb.screen)?.title || fb.screen;
+  const title = activeScreensList().find((s) => s.name === fb.screen)?.title || fb.screen;
   $('#ppId').textContent = fb.id;
   $('#ppMeta').textContent = `${title}${fb.box ? (en ? ' · Region' : ' · 框选区域') : fb.selector ? '' : (en ? ' · Whole screen' : ' · 整屏')}`;
   const tgt = $('#ppTarget');
@@ -2460,6 +2515,16 @@ $('#ppActs')?.addEventListener('click', async (e) => {
   if (act === 'save') {
     const text = $('#ppEdit')?.value.trim();
     if (!text) return;
+    if (IS_PUBLIC_DEMO) {
+      const list = loadCloudFeedback();
+      const it = list.find((x) => x.id === id);
+      if (it) it.text = text;
+      saveCloudFeedback(list);
+      pinPopEditing = false;
+      render();
+      renderPinPop();
+      return;
+    }
     await fetch(`/api/feedback/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
     pinPopEditing = false;
     await load();
@@ -2467,12 +2532,27 @@ $('#ppActs')?.addEventListener('click', async (e) => {
     return;
   }
   if (act === 'resolve') {
+    if (IS_PUBLIC_DEMO) {
+      const list = loadCloudFeedback();
+      const it = list.find((x) => x.id === id);
+      if (it) it.resolved = true;
+      saveCloudFeedback(list);
+      closePinPop();
+      render();
+      return;
+    }
     await fetch(`/api/feedback/${id}/resolve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     closePinPop();
     load();
     return;
   }
   if (act === 'delete') {
+    if (IS_PUBLIC_DEMO) {
+      saveCloudFeedback(loadCloudFeedback().filter((x) => x.id !== id));
+      closePinPop();
+      render();
+      return;
+    }
     await fetch(`/api/feedback/${id}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' });
     closePinPop();
     load();
@@ -2501,7 +2581,7 @@ function renderFeedback() {
   if (tabLbls[1]) tabLbls[1].textContent = en ? 'Resolved' : '已完成';
   $('#fbCopyAll').textContent = en ? 'Copy for Agent' : '复制给 Agent';
   $('#fbCopyAll').hidden = open.length === 0;
-  const titleOf = (n) => state.screens.find((s) => s.name === n)?.title || n;
+  const titleOf = (n) => activeScreensList().find((s) => s.name === n)?.title || n;
   const list = (fbTab === 'open' ? open : done).sort((a, b) => b.id - a.id);
   $('#fbList').innerHTML = list.length
     ? list.map((f) => `<li class="fb${f.resolved ? ' is-done' : ''}" data-fid="${f.id}">
@@ -2562,11 +2642,33 @@ $('#fbList').addEventListener('click', async (e) => {
   if (act === 'save-edit') {
     const text = $(`.fb-edit[data-edit="${id}"]`)?.value.trim();
     if (!text) return;
+    if (IS_PUBLIC_DEMO) {
+      const list = loadCloudFeedback();
+      const it = list.find((x) => x.id === id);
+      if (it) it.text = text;
+      saveCloudFeedback(list);
+      fbEditing = 0;
+      render();
+      return;
+    }
     await fetch(`/api/feedback/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
     fbEditing = 0;
   } else if (act === 'resolve') {
+    if (IS_PUBLIC_DEMO) {
+      const list = loadCloudFeedback();
+      const it = list.find((x) => x.id === id);
+      if (it) it.resolved = true;
+      saveCloudFeedback(list);
+      render();
+      return;
+    }
     await fetch(`/api/feedback/${id}/resolve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   } else if (act === 'delete') {
+    if (IS_PUBLIC_DEMO) {
+      saveCloudFeedback(loadCloudFeedback().filter((x) => x.id !== id));
+      render();
+      return;
+    }
     await fetch(`/api/feedback/${id}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' });
   }
   load();
@@ -2581,7 +2683,7 @@ $('#fbCopyAll').addEventListener('click', async () => {
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   const open = state.feedback.filter((f) => !f.resolved).sort((a, b) => a.id - b.id);
   if (!open.length) return;
-  const titleOf = (n) => state.screens.find((s) => s.name === n)?.title || n;
+  const titleOf = (n) => activeScreensList().find((s) => s.name === n)?.title || n;
   const lines = open.map((f) => {
     const loc = f.box
       ? `${en ? 'Region' : '框选区域'} (${f.box.x},${f.box.y} ${f.box.w}×${f.box.h})`
@@ -2973,12 +3075,43 @@ $('#newProjForm')?.addEventListener('submit', async (e) => {
 });
 
 /* ---------- qr ---------- */
+let qrModPromise = null;
+function loadQrModule() {
+  if (!qrModPromise) qrModPromise = import(IS_PUBLIC_DEMO ? './qrcode.esm.js' : '/qrcode.esm.js').then((m) => m.default || m);
+  return qrModPromise;
+}
+function getPublicPreviewUrl() {
+  if (view === 'project' && cloudActiveProject?.shareUrl) return cloudActiveProject.shareUrl;
+  if (view === 'detail' && detailData?.style?.id) return `${location.origin}${location.pathname}#style=${encodeURIComponent(detailData.style.id)}`;
+  return location.href;
+}
 $('#qrBtn').addEventListener('click', async () => {
   const pop = $('#qrPop');
   const open = pop.hidden;
   pop.hidden = !open;
   $('#qrBtn').setAttribute('aria-expanded', String(open));
-  if (open && !$('#qr').innerHTML) $('#qr').innerHTML = await (await fetch('/api/qr')).text();
+  if (!open) return;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  if (!IS_PUBLIC_DEMO && view === 'project') {
+    if ($('#qrPop span')) $('#qrPop span').textContent = en ? 'Same Wi-Fi network' : '同一局域网';
+    if ($('#lan')) $('#lan').textContent = `${state.lan}/m`;
+    $('#qr').innerHTML = await (await fetch('/api/qr')).text();
+  } else {
+    const url = getPublicPreviewUrl();
+    if ($('#qrPop span')) $('#qrPop span').textContent = en ? 'Scan with phone camera (4G/5G)' : '手机直接扫码预览（不限局域网）';
+    if ($('#lan')) $('#lan').textContent = url;
+    try {
+      const QR = await loadQrModule();
+      $('#qr').innerHTML = await QR.toString(url, { type: 'svg', margin: 1, color: { dark: '#111111', light: '#ffffff' } });
+    } catch {
+      $('#qr').innerHTML = `<div style="padding:20px;font-size:12px;color:var(--muted)">QR load failed</div>`;
+    }
+  }
+});
+$('#lan')?.addEventListener('click', async () => {
+  const txt = $('#lan')?.textContent?.trim();
+  if (!txt) return;
+  try { await navigator.clipboard.writeText(txt); toast(abLang === 'en' ? 'Preview URL copied ✓' : '预览链接已复制 ✓'); } catch {}
 });
 document.addEventListener('click', (e) => {
   if (!$('#qrPop').hidden && !e.target.closest('#qrPop,#qrBtn')) { $('#qrPop').hidden = true; $('#qrBtn').setAttribute('aria-expanded', 'false'); }

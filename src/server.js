@@ -44,6 +44,7 @@ const STATIC = {
   '/app.js': 'app.js',
   '/app.css': 'app.css',
   '/supabase.min.js': 'supabase.min.js',
+  '/qrcode.esm.js': 'qrcode.esm.js',
   '/m': 'mobile.html',
 };
 const TYPES = {
