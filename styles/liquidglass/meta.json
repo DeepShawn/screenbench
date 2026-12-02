@@ -6,5 +6,11 @@
   "order": 26,
   "materials": true,
   "summary": "内容层保持不透明的高饱和封面，功能层用液态玻璃：悬浮胶囊底栏 + 迷你播放岛 + 封面上 clear 玻璃按钮，Android 自动还原 Material 导航栏。",
-  "swatch": ["#f6f6f8", "#ff2d55", "#7a5cff", "#111114"]
+  "swatch": [
+    "#f6f6f8",
+    "#ff2d55",
+    "#7a5cff",
+    "#111114"
+  ],
+  "liquidGlass": true
 }

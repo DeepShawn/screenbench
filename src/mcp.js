@@ -184,6 +184,7 @@ export function buildDesignContextText(project, wbUrl = 'http://localhost:4310/#
     refScreens ? `\n---\n# ★ 当前风格官方标杆参考屏源码（请严格对齐同等级别的空间结构、组件密度与精致排版！）\n${refScreens}` : '',
     `\n---\n${readDoc('components.md')}`,
     style.materials || screens.some((sc) => sc.platform && sc.platform !== 'ios') ? `\n---\n${readDoc('materials.md')}` : '',
+    style.liquidGlass || screens.some((sc) => /class="[^"]*\bglass\b/.test(project.readScreen(sc.name) || '')) ? `\n---\n${readDoc('liquid-glass.md')}` : '',
     `\n---\n${readDoc('rules.md')}`,
     `\n---\n# 已有页面（${screens.length}）\n${screens.map((s) => `- ${s.name}：${s.title}`).join('\n') || '（暂无）'}`,
   ]

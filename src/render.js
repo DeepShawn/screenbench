@@ -33,6 +33,15 @@ for(const cls of ['.chip','.opt-card','.tab','.paper-tab','.volt-tab','.aurora-t
 const stBtn=t.closest('.stepper > button');if(stBtn){const sp=stBtn.parentElement.querySelector('span');if(sp){const v=parseInt(sp.textContent,10)||1;const isPlus=stBtn===stBtn.parentElement.lastElementChild;sp.textContent=String(Math.max(1,v+(isPlus?1:-1)));sp.classList.remove('is-pop');void sp.offsetWidth;sp.classList.add('is-pop')}return}
 })})()</script>`;
 
+// 液态玻璃运行时：① 隐藏的 SVG 折射滤镜（供 backdrop-filter:url(#sb-lg-refract) 使用）；
+// ② 仅在 Chromium 下给 <html> 加 .lg-can-refract（Safari/Firefox 不支持 backdrop-filter:url()，保持普通模糊）；
+// ③ 指针在 .glass 上移动时更新 --lg-x/--lg-y，让高光跟随指针滑动；减弱动态时不跟随。
+const LIQUID_GLASS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="sb-lg-refract" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="2" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="38" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<script>(()=>{try{const d=document.documentElement;if(/Chrome\\//.test(navigator.userAgent)&&CSS.supports('backdrop-filter','url(#a)'))d.classList.add('lg-can-refract')}catch(_){}
+const rm=matchMedia('(prefers-reduced-motion: reduce)');
+addEventListener('pointermove',e=>{if(rm.matches)return;const g=e.target.closest&&e.target.closest('.glass');if(!g)return;const r=g.getBoundingClientRect();g.style.setProperty('--lg-x',(e.clientX-r.left)+'px');g.style.setProperty('--lg-y',(e.clientY-r.top)+'px')},{passive:true});
+addEventListener('pointerout',e=>{const g=e.target.closest&&e.target.closest('.glass');if(g&&!g.contains(e.relatedTarget)){g.style.removeProperty('--lg-x');g.style.removeProperty('--lg-y')}},{passive:true});})()</script>`;
+
 // 工作台批注模式：在 iframe 内支持悬停高亮（带元素名与尺寸标签）、单击点选元素（回传祖先链与位置）、
 // 按住拖拽框选任意区域（.__ab-marquee），并向父级 .pin-layer 实时回传各批注元素/区域的屏幕坐标
 const INSPECTOR = `<style>
@@ -188,7 +197,7 @@ ${tok.css}
 ${customTokens}
 /* ---- components css ---- */
 ${sanitizeCssBlock(expanded.css)}</style>${STANDALONE_SHELL}</head>
-<body><div class="screen">${statusbar}${body}${homebar}</div>${MICRO_JS}${CANVAS_BRIDGE}${interactive ? INSPECTOR : ''}</body></html>`;
+<body><div class="screen">${statusbar}${body}${homebar}</div>${LIQUID_GLASS}${MICRO_JS}${CANVAS_BRIDGE}${interactive ? INSPECTOR : ''}</body></html>`;
 }
 
 export function renderComponent({ styleId, component, project = null }) {
@@ -210,5 +219,5 @@ html,body{background:var(--bg);min-height:100%}
 .comp-stage{min-height:100vh;padding:18px;display:flex;flex-direction:column;justify-content:center}
 .page > *{animation:none!important}
 </style></head>
-<body><div class="comp-stage">${body}</div>${MICRO_JS}</body></html>`;
+<body><div class="comp-stage">${body}</div>${LIQUID_GLASS}${MICRO_JS}</body></html>`;
 }
