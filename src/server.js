@@ -43,8 +43,6 @@ const STATIC = {
   '/': 'index.html',
   '/app.js': 'app.js',
   '/app.css': 'app.css',
-  '/proto-lab.js': 'proto-lab.js',
-  '/proto-lab.css': 'proto-lab.css',
   '/supabase.min.js': 'supabase.min.js',
   '/qrcode.esm.js': 'qrcode.esm.js',
   '/m': 'mobile.html',

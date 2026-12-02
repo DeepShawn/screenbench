@@ -619,6 +619,8 @@ function render() {
   $('#detailBar').hidden = view !== 'detail' && view !== 'share';
   $('#projBar').hidden = IS_PUBLIC_DEMO ? !(view === 'project' && Boolean(currentUser) && cloudProjects.length > 0) : (view !== 'project' && view !== 'system');
   $('#canvasBar').hidden = !isRail;
+  if (!isRail) clearSelectedScreens();
+  else syncSelectionUI();
   if (!isRail) { exitLive(); closePinPop(); if ($('#zoomMenu')) $('#zoomMenu').hidden = true; if ($('#qrPop')) { $('#qrPop').hidden = true; $('#qrBtn')?.setAttribute('aria-expanded', 'false'); } }
   if (!canAnnotate) {
     if (commenting) setCommenting(false);
@@ -1608,13 +1610,86 @@ function frameByScreen(name) {
   return [...frames.values()].find((f) => f.screenName === name) || null;
 }
 
+const selectedScreens = new Set();
+function syncSelectionUI() {
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  const phones = [...railEl.querySelectorAll('.phone')];
+  const valid = new Set(phones.map((p) => p.dataset.name));
+  for (const name of [...selectedScreens]) if (!valid.has(name)) selectedScreens.delete(name);
+  phones.forEach((p) => p.classList.toggle('is-selected', selectedScreens.has(p.dataset.name)));
+  const bar = $('#selBar');
+  if (!bar) return;
+  const n = selectedScreens.size;
+  const visible = n > 0 && !$('#canvasBar')?.hidden;
+  bar.hidden = !visible;
+  if (visible) {
+    $('#selCount').textContent = en ? `${n} / ${phones.length} selected` : `已选 ${n} / ${phones.length} 页`;
+    $('#selCopyBtn').textContent = en ? `Copy ${n} screen${n > 1 ? 's' : ''} for AI` : `复制选中的 ${n} 页给 AI`;
+    $('#selAllBtn').textContent = n === phones.length ? (en ? 'Deselect' : '取消全选') : (en ? 'Select All' : '全选');
+    $('#selClearBtn').textContent = en ? 'Clear' : '取消';
+  }
+}
+function toggleSelectScreen(name, multi = false) {
+  if (!name) return;
+  if (multi) {
+    if (selectedScreens.has(name)) selectedScreens.delete(name);
+    else selectedScreens.add(name);
+  } else {
+    if (selectedScreens.size === 1 && selectedScreens.has(name)) selectedScreens.clear();
+    else { selectedScreens.clear(); selectedScreens.add(name); }
+  }
+  syncSelectionUI();
+}
+function clearSelectedScreens() {
+  if (!selectedScreens.size) return;
+  selectedScreens.clear();
+  syncSelectionUI();
+}
+async function copySelectedScreens() {
+  const names = [...selectedScreens];
+  if (!names.length) return;
+  const firstEl = railEl.querySelector(`.phone[data-name="${CSS.escape(names[0])}"]`);
+  const styleId = firstEl?.dataset.styleId || detailData?.style?.id || state?.style?.id;
+  if (!styleId) return;
+  if (names.length === 1) {
+    await copyStylePrompt(styleId, names[0]);
+    return;
+  }
+  const st = state?.styles?.find((x) => x.id === styleId);
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  if (st?.tier === 'pro' && !proUnlocked) { openProModal(st.name); return; }
+  if (!requireSignInForCopy({ label: `${st?.name || styleId} (${names.length} 页)`, pending: { kind: 'style', styleId, screenName: names[0] } })) return;
+  const parts = [];
+  for (const sc of names) {
+    let data = null;
+    if (window.__APPBENCH_STATIC__ && st?.tier === 'pro') {
+      const q = new URLSearchParams({ kind: 'style', id: styleId, screen: sc });
+      const res = await fetch(`/api/pro/asset?${q.toString()}`, { headers: { authorization: `Bearer ${authAccessToken}` } });
+      data = await res.json().catch(() => null);
+    } else {
+      const url = window.__APPBENCH_STATIC__
+        ? `./prompts/${encodeURIComponent(styleId)}__${encodeURIComponent(sc)}.json`
+        : `/api/style-prompt/${encodeURIComponent(styleId)}?screen=${encodeURIComponent(sc)}`;
+      data = await (await fetch(url)).json().catch(() => null);
+    }
+    if (data?.prompt) parts.push(`/* ===== Screen: ${sc} ===== */\n${data.prompt}`);
+  }
+  if (!parts.length) return toast(en ? 'Copy failed' : '复制失败');
+  await navigator.clipboard.writeText(parts.join('\n\n'));
+  toast(en ? `Copied ${parts.length} selected screens for AI` : `已批量复制选中的 ${parts.length} 页复刻代码，直接粘贴给 AI`);
+}
+
 function makeFrame(s) {
   const el = document.createElement('article');
   el.className = 'phone';
   el.dataset.name = s.name;
   el.innerHTML = `<div class="device"><div class="bezel"><iframe sandbox="allow-scripts" title="${esc(s.title)}" loading="lazy"></iframe></div><div class="pin-layer"></div></div>
-    <div class="cap"><span class="num" title="点击聚焦此屏"></span><span class="ttl" title="点击聚焦此屏"></span><button class="pins" type="button"></button><button class="cap-live" type="button">交互</button><button class="cap-copy" type="button">复制此屏给 AI</button><button class="cap-btn" type="button">整屏批注</button></div>`;
+    <div class="cap"><button class="cap-sel" type="button" aria-label="选择此屏" title="勾选多选此屏">✓</button><span class="num" title="点击聚焦此屏"></span><span class="ttl" title="点击聚焦此屏"></span><button class="pins" type="button"></button><button class="cap-live" type="button">交互</button><button class="cap-copy" type="button">复制此屏给 AI</button><button class="cap-btn" type="button">整屏批注</button></div>`;
   const obj = { el, iframe: el.querySelector('iframe'), pinLayer: el.querySelector('.pin-layer'), src: '' };
+  el.querySelector('.cap-sel').addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleSelectScreen(el.dataset.name, true);
+  });
   // iframes get recreated inside .bezel, so listen for load in the capture phase on the article itself
   el.addEventListener('load', (e) => {
     if (e.target?.tagName !== 'IFRAME') return;
@@ -2169,7 +2244,19 @@ const hasLive = () => Boolean(railEl.querySelector('.phone.is-live'));
     lastTap = { t: now, el: phone };
     if (hasLive() && !downTarget?.closest?.('.phone.is-live')) exitLive();
     if (pinPopId && !downTarget?.closest?.('.c-pin, .pin-pop')) closePinPop();
+    if (!commenting && !hasLive() && !downTarget?.closest?.('.cap button, .c-pin, .pin-pop')) {
+      if (phone) toggleSelectScreen(phone.dataset.name, Boolean(e?.shiftKey || e?.metaKey || e?.ctrlKey));
+      else if (downTarget === stageEl || downTarget === railEl) clearSelectedScreens();
+    }
   };
+  $('#selCopyBtn')?.addEventListener('click', copySelectedScreens);
+  $('#selAllBtn')?.addEventListener('click', () => {
+    const phones = [...railEl.querySelectorAll('.phone')];
+    if (selectedScreens.size === phones.length) selectedScreens.clear();
+    else phones.forEach((p) => selectedScreens.add(p.dataset.name));
+    syncSelectionUI();
+  });
+  $('#selClearBtn')?.addEventListener('click', clearSelectedScreens);
   window.addEventListener('pointerup', endPan);
   window.addEventListener('pointercancel', endPan);
   window.addEventListener('blur', () => {
@@ -3182,17 +3269,17 @@ document.addEventListener('click', (e) => {
 const PROTO_HOTSPOTS = {
   chengtu: {
     0: [
-      { x: 3.6, y: 52.6, w: 92.8, h: 6.2, to: 1, tr: 'push', label: '你要去哪儿？ → 搜索目的地' },
-      { x: 3.8, y: 85.4, w: 92.4, h: 4.5, to: 2, tr: 'push', label: '最近去过 · 大雁塔北广场 → 选择车型' },
+      { x: 3.6, y: 52.6, w: 92.8, h: 6.2, to: 1, tr: 'zoom', label: '你要去哪儿？ → 缩放展开搜索' },
+      { x: 3.8, y: 85.4, w: 92.4, h: 4.5, to: 2, tr: 'sheet', label: '最近去过 · 大雁塔 → 底部抽屉选车' },
     ],
     1: [
       { x: 3, y: 5.5, w: 12, h: 5.5, to: 0, tr: 'pop', label: '返回首页' },
-      { x: 4, y: 36.5, w: 92, h: 6.2, to: 2, tr: 'push', label: '选择大雁塔 · 北广场 → 选择车型' },
-      { x: 4, y: 42.8, w: 92, h: 6.2, to: 2, tr: 'push', label: '选择大雁塔 · 南广场 → 选择车型' },
+      { x: 4, y: 36.5, w: 92, h: 6.2, to: 2, tr: 'sheet', label: '大雁塔 · 北广场 → 抽屉选车型' },
+      { x: 4, y: 42.8, w: 92, h: 6.2, to: 2, tr: 'sheet', label: '大雁塔 · 南广场 → 抽屉选车型' },
     ],
     2: [
       { x: 3, y: 5.5, w: 12, h: 5.5, to: 1, tr: 'pop', label: '返回搜索' },
-      { x: 39, y: 83.2, w: 56, h: 5.8, to: 3, tr: 'push', label: '确认叫车 → 司机接驾' },
+      { x: 39, y: 83.2, w: 56, h: 5.8, to: 3, tr: 'push', label: '确认叫车 → 推入司机接驾' },
     ],
     3: [
       { x: 4, y: 58.8, w: 92, h: 8.6, to: 4, tr: 'push', label: '已上车 → 进入行程中' },
@@ -3200,30 +3287,30 @@ const PROTO_HOTSPOTS = {
     ],
     4: [
       { x: 3, y: 5.5, w: 12, h: 5.5, to: 3, tr: 'pop', label: '返回接驾' },
-      { x: 4, y: 54, w: 92, h: 12, to: 5, tr: 'push', label: '到达目的地 → 行程账单' },
+      { x: 4, y: 54, w: 92, h: 12, to: 5, tr: 'sheet', label: '到达目的地 → 弹出行程账单' },
     ],
     5: [
       { x: 3, y: 5.5, w: 12, h: 5.5, to: 4, tr: 'pop', label: '返回行程中' },
-      { x: 5, y: 77.5, w: 90, h: 5.5, to: 0, tr: 'pop', label: '提交评价 → 回到打车首页' },
+      { x: 5, y: 77.5, w: 90, h: 5.5, to: 0, tr: 'fade', label: '提交评价 → 回到打车首页' },
     ],
   },
   daozher: {
     0: [
-      { x: 5, y: 20, w: 90, h: 8, to: 1, tr: 'push', label: '输入目的地 → 选择车型' },
-      { x: 5, y: 69, w: 90, h: 17, to: 1, tr: 'push', label: '常用地点 → 选择车型' },
-      { x: 26, y: 89, w: 24, h: 9, to: 2, tr: 'tab', label: '行程' },
+      { x: 5, y: 20, w: 90, h: 8, to: 1, tr: 'zoom', label: '输入目的地 → 缩放选车型' },
+      { x: 5, y: 69, w: 90, h: 17, to: 1, tr: 'sheet', label: '常用地点 → 底部抽屉选车型' },
+      { x: 26, y: 89, w: 24, h: 9, to: 2, tr: 'fade', label: '行程' },
     ],
     1: [
       { x: 4, y: 6, w: 15, h: 7, to: 0, tr: 'pop', label: '返回首页' },
-      { x: 42, y: 88.5, w: 52, h: 8, to: 2, tr: 'push', label: '确认叫车 → 司机接驾' },
+      { x: 42, y: 88.5, w: 52, h: 8, to: 2, tr: 'push', label: '确认叫车 → 推入司机接驾' },
     ],
     2: [
       { x: 4, y: 6, w: 15, h: 7, to: 1, tr: 'pop', label: '返回选车型' },
-      { x: 6, y: 78, w: 88, h: 14, to: 3, tr: 'push', label: '到达目的地 → 行程完成' },
+      { x: 6, y: 78, w: 88, h: 14, to: 3, tr: 'sheet', label: '到达目的地 → 弹出电子收据' },
     ],
     3: [
       { x: 4, y: 6, w: 15, h: 7, to: 2, tr: 'pop', label: '返回上一页' },
-      { x: 6, y: 80, w: 88, h: 12, to: 0, tr: 'pop', label: '再叫一单 → 回到首页' },
+      { x: 6, y: 80, w: 88, h: 12, to: 0, tr: 'fade', label: '再叫一单 → 回到首页' },
     ],
   },
   doorline: {
@@ -3322,11 +3409,34 @@ function renderProtoHotspots() {
   box._spots = spots;
 }
 
+const PROTO_TR_LABELS = {
+  push: 'Push Transition · 右滑推入 (420ms)',
+  pop: 'Pop Back · 右滑返回 (420ms)',
+  zoom: 'Zoom Expand · 缩放展开 (spring)',
+  sheet: 'Bottom Sheet · 底部抽屉 (spring)',
+  flip: '3D Card Flip · Y轴翻转 180°',
+  fade: 'Crossfade · 交叉淡入淡出 (220ms)',
+  tab: 'Crossfade · 底栏切换 (220ms)',
+};
+let protoHudTimer = null;
+function showProtoTrHud(mode) {
+  const hud = $('#protoTrHud');
+  if (!hud) return;
+  hud.textContent = PROTO_TR_LABELS[mode] || PROTO_TR_LABELS.push;
+  hud.hidden = false;
+  hud.classList.remove('is-show');
+  void hud.offsetWidth;
+  hud.classList.add('is-show');
+  clearTimeout(protoHudTimer);
+  protoHudTimer = setTimeout(() => hud.classList.remove('is-show'), 1400);
+}
+
 function goProtoScreen(nextIdx, tr = 'push', origin = null) {
   if (!protoState) return;
   const { screens, idx } = protoState;
   if (nextIdx < 0 || nextIdx >= screens.length || nextIdx === idx) return;
   const mode = protoState.trMode && protoState.trMode !== 'auto' ? protoState.trMode : tr;
+  showProtoTrHud(mode);
   const slides = [...$('#protoScreens').children];
   const curEl = slides[idx];
   const nextEl = slides[nextIdx];
@@ -3544,8 +3654,11 @@ $('#protoAutoBtn')?.addEventListener('click', () => {
     const next = (protoState.idx + 1) % protoState.screens.length;
     const spots = $('#protoHotspots')._spots || [];
     const match = spots.find((s) => s.to === next) || spots[0];
-    if (match) showProtoRipple(match.x + match.w / 2, match.y + match.h / 2);
-    setTimeout(() => goProtoScreen(next, next > protoState.idx ? 'push' : 'pop'), 160);
+    const cx = match ? match.x + match.w / 2 : 50;
+    const cy = match ? match.y + match.h / 2 : 50;
+    if (match) showProtoRipple(cx, cy);
+    const autoTr = match?.tr || (next > protoState.idx ? 'push' : 'pop');
+    setTimeout(() => goProtoScreen(next, autoTr, { x: cx, y: cy }), 160);
   };
   step();
   protoAutoTimer = setInterval(step, 1500);

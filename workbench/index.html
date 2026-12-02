@@ -42,7 +42,6 @@
 }
 </script>
 <link rel="stylesheet" href="/app.css">
-<link rel="stylesheet" href="/proto-lab.css">
 </head>
 <body>
 <header class="top">
@@ -141,7 +140,6 @@
 
   <!-- 1.5 动效库 -->
   <section class="gallery" id="motionSec" hidden>
-    <div id="protoLabRoot"></div>
     <div class="gallery-head">
       <div>
         <h2 class="sec-h2">微交互动效</h2>
@@ -300,6 +298,14 @@
   </section>
 </main>
 
+<div class="sel-bar" id="selBar" hidden>
+  <span class="sel-count" id="selCount">已选 1 页</span>
+  <span class="cb-sep"></span>
+  <button type="button" class="sel-act is-primary" id="selCopyBtn">复制选中页面给 AI</button>
+  <button type="button" class="sel-act" id="selAllBtn">全选</button>
+  <button type="button" class="sel-act" id="selClearBtn">取消</button>
+</div>
+
 <div class="canvas-bar" id="canvasBar" hidden>
   <span class="cb-tip" id="cbTip">拖拽平移 · ⌘/Ctrl + 滚轮缩放 · 双击手机可交互</span>
   <button class="cb-btn" id="cbPrev" type="button" title="上一屏（←）" aria-label="上一屏">‹</button>
@@ -381,6 +387,7 @@
 <div class="modal-bg proto-bg" id="protoModal" hidden>
   <div class="proto-shell" role="dialog" aria-label="商业版可交互原型">
     <div class="proto-stage">
+      <div class="proto-tr-hud" id="protoTrHud" hidden></div>
       <div class="proto-phone-wrap" id="protoPhoneWrap">
         <div class="proto-bezel">
           <div class="proto-viewport" id="protoViewport">
@@ -604,6 +611,5 @@
 </div>
 
 <script type="module" src="/app.js"></script>
-<script type="module" src="/proto-lab.js"></script>
 </body>
 </html>
