@@ -945,7 +945,7 @@ $('#grid').addEventListener('click', (e) => {
   const protoBtn = e.target.closest('button[data-proto-style]');
   if (protoBtn) {
     e.stopPropagation();
-    openPrototype(protoBtn.dataset.protoStyle);
+    openPrototype(protoBtn.dataset.protoStyle, protoBtn.closest('.gcard')?.querySelector('.mini-bezel') || protoBtn);
     return;
   }
   const copyBtn = e.target.closest('button[data-copy-style]');
@@ -3412,13 +3412,24 @@ function renderProtoHotspots() {
 const PROTO_TR_LABELS = {
   push: 'Push Transition · 右滑推入 (420ms)',
   pop: 'Pop Back · 右滑返回 (420ms)',
-  zoom: 'Zoom Expand · 缩放展开 (spring)',
+  zoom: 'Continuity Expand · 热区原地展开 (FLIP)',
+  'zoom-back': 'Continuity Shrink · 原路缩回热区 (FLIP)',
   sheet: 'Bottom Sheet · 底部抽屉 (spring)',
   flip: '3D Card Flip · Y轴翻转 180°',
   fade: 'Crossfade · 交叉淡入淡出 (220ms)',
   tab: 'Crossfade · 底栏切换 (220ms)',
 };
 let protoHudTimer = null;
+let protoCloseTimer = null;
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+function insetForSpot(sp) {
+  if (!sp) return 'inset(38% 12% 38% 12% round 18px)';
+  const t = Math.max(0, Math.min(92, sp.y));
+  const l = Math.max(0, Math.min(92, sp.x));
+  const r = Math.max(0, Math.min(92, 100 - (sp.x + sp.w)));
+  const b = Math.max(0, Math.min(92, 100 - (sp.y + sp.h)));
+  return `inset(${t.toFixed(2)}% ${r.toFixed(2)}% ${b.toFixed(2)}% ${l.toFixed(2)}% round 18px)`;
+}
 function showProtoTrHud(mode) {
   const hud = $('#protoTrHud');
   if (!hud) return;
@@ -3435,7 +3446,10 @@ function goProtoScreen(nextIdx, tr = 'push', origin = null) {
   if (!protoState) return;
   const { screens, idx } = protoState;
   if (nextIdx < 0 || nextIdx >= screens.length || nextIdx === idx) return;
-  const mode = protoState.trMode && protoState.trMode !== 'auto' ? protoState.trMode : tr;
+  const rawMode = protoState.trMode && protoState.trMode !== 'auto' ? protoState.trMode : tr;
+  const savedSpot = protoState.clipMap?.[idx];
+  const isReversibleZoomBack = rawMode === 'pop' && savedSpot && (protoState.trMode === 'auto' || protoState.trMode === 'zoom');
+  const mode = isReversibleZoomBack ? 'zoom-back' : rawMode;
   showProtoTrHud(mode);
   const slides = [...$('#protoScreens').children];
   const curEl = slides[idx];
@@ -3444,11 +3458,39 @@ function goProtoScreen(nextIdx, tr = 'push', origin = null) {
     if (i !== idx && i !== nextIdx) {
       s.className = 'proto-slide is-hidden';
       s.style.transformOrigin = '';
+      s.style.clipPath = '';
     }
   });
   curEl.style.transformOrigin = '';
   nextEl.style.transformOrigin = '';
-  if (mode === 'push') {
+  curEl.style.clipPath = '';
+  nextEl.style.clipPath = '';
+
+  if (prefersReducedMotion()) {
+    curEl.className = 'proto-slide is-hidden';
+    nextEl.className = 'proto-slide is-cur';
+  } else if (mode === 'zoom') {
+    const sp = origin?.rect || { x: (origin?.x ?? 50) - 22, y: (origin?.y ?? 50) - 6, w: 44, h: 12 };
+    protoState.clipMap = protoState.clipMap || {};
+    protoState.clipMap[nextIdx] = sp;
+    nextEl.className = 'proto-slide is-zoom-in';
+    nextEl.style.clipPath = insetForSpot(sp);
+    nextEl.style.transition = 'none';
+    void nextEl.offsetWidth;
+    nextEl.style.transition = '';
+    curEl.className = 'proto-slide is-zoom-out';
+    nextEl.style.clipPath = 'inset(0% 0% 0% 0% round 0px)';
+    nextEl.className = 'proto-slide is-cur';
+  } else if (mode === 'zoom-back') {
+    delete protoState.clipMap[idx];
+    nextEl.className = 'proto-slide is-zoom-out';
+    nextEl.style.transition = 'none';
+    void nextEl.offsetWidth;
+    nextEl.style.transition = '';
+    nextEl.className = 'proto-slide is-cur';
+    curEl.className = 'proto-slide is-zoom-shrink';
+    curEl.style.clipPath = insetForSpot(savedSpot);
+  } else if (mode === 'push') {
     nextEl.className = 'proto-slide is-next';
     nextEl.style.transition = 'none';
     void nextEl.offsetWidth;
@@ -3461,16 +3503,6 @@ function goProtoScreen(nextIdx, tr = 'push', origin = null) {
     void nextEl.offsetWidth;
     nextEl.style.transition = '';
     curEl.className = 'proto-slide is-next';
-    nextEl.className = 'proto-slide is-cur';
-  } else if (mode === 'zoom') {
-    const ox = origin ? `${origin.x}%` : '50%';
-    const oy = origin ? `${origin.y}%` : '50%';
-    nextEl.style.transformOrigin = `${ox} ${oy}`;
-    nextEl.className = 'proto-slide is-zoom-in';
-    nextEl.style.transition = 'none';
-    void nextEl.offsetWidth;
-    nextEl.style.transition = '';
-    curEl.className = 'proto-slide is-zoom-out';
     nextEl.className = 'proto-slide is-cur';
   } else if (mode === 'sheet') {
     nextEl.className = 'proto-slide is-sheet-in';
@@ -3499,9 +3531,15 @@ function goProtoScreen(nextIdx, tr = 'push', origin = null) {
   renderProtoHotspots();
 }
 
-async function openPrototype(styleId) {
+async function openPrototype(styleId, sourceEl = null) {
   if (!state) return;
+  clearTimeout(protoCloseTimer);
   trackJourney('play_proto', styleId);
+  const srcNode = sourceEl
+    || document.querySelector(`.gcard[data-id="${CSS.escape(styleId)}"] .mini-bezel`)
+    || railEl?.querySelector('.phone .bezel')
+    || $('#protoBtn');
+  const srcRect = srcNode?.getBoundingClientRect?.() || null;
   let data = detailData?.style?.id === styleId ? detailData : null;
   if (!data) {
     try {
@@ -3512,7 +3550,7 @@ async function openPrototype(styleId) {
   const st = data.style;
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   stopProtoAuto();
-  protoState = { styleId: st.id, style: st, screens: data.screens, idx: 0, trMode: 'auto' };
+  protoState = { styleId: st.id, style: st, screens: data.screens, idx: 0, trMode: 'auto', clipMap: {}, srcNode };
   $('#protoTrBar')?.querySelectorAll('.proto-tr-pill').forEach((b) => b.classList.toggle('is-on', b.dataset.tr === 'auto'));
   $('#protoTitle').textContent = en ? (st.en || st.name) : `${st.name} · ${st.en || ''}`;
   $('#protoSub').textContent = en
@@ -3542,7 +3580,31 @@ async function openPrototype(styleId) {
   $('#protoHintBtn').setAttribute('aria-pressed', 'false');
   renderProtoHotspots();
   fitProtoPhone();
-  $('#protoModal').hidden = false;
+  const modal = $('#protoModal');
+  const wrap = $('#protoPhoneWrap');
+  modal.classList.remove('is-leaving');
+  modal.hidden = false;
+
+  // #2 FLIP shared-element open from source phone/button into center stage
+  if (!prefersReducedMotion() && srcRect && srcRect.width > 12 && srcRect.height > 12 && wrap) {
+    modal.classList.add('is-entering');
+    const dst = wrap.getBoundingClientRect();
+    const dx = (srcRect.left + srcRect.width / 2) - (dst.left + dst.width / 2);
+    const dy = (srcRect.top + srcRect.height / 2) - (dst.top + dst.height / 2);
+    const s = Math.max(0.24, Math.min(1.2, srcRect.width / Math.max(1, dst.width)));
+    wrap.style.transition = 'none';
+    wrap.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0) scale(${s.toFixed(3)})`;
+    void wrap.offsetWidth;
+    requestAnimationFrame(() => {
+      modal.classList.remove('is-entering');
+      wrap.style.transition = 'transform .42s cubic-bezier(.22,1,.36,1)';
+      wrap.style.transform = 'translate3d(0,0,0) scale(1)';
+    });
+  } else if (wrap) {
+    wrap.style.transition = '';
+    wrap.style.transform = '';
+  }
+
   // Flash hotspots briefly on open so users immediately discover interactive areas
   $('#protoHotspots').classList.add('flash-hints');
   clearTimeout(protoFlashTimer);
@@ -3552,12 +3614,40 @@ async function openPrototype(styleId) {
 function closePrototype() {
   stopProtoAuto();
   clearTimeout(protoFlashTimer);
+  clearTimeout(protoCloseTimer);
+  const modal = $('#protoModal');
+  const wrap = $('#protoPhoneWrap');
+  const srcNode = protoState?.srcNode;
   protoState = null;
-  if ($('#protoModal')) $('#protoModal').hidden = true;
+  if (!modal || modal.hidden) return;
+
+  const srcRect = srcNode?.isConnected ? srcNode.getBoundingClientRect() : null;
+  if (!prefersReducedMotion() && srcRect && srcRect.width > 12 && srcRect.height > 12 && wrap) {
+    const dst = wrap.getBoundingClientRect();
+    const dx = (srcRect.left + srcRect.width / 2) - (dst.left + dst.width / 2);
+    const dy = (srcRect.top + srcRect.height / 2) - (dst.top + dst.height / 2);
+    const s = Math.max(0.24, Math.min(1.2, srcRect.width / Math.max(1, dst.width)));
+    modal.classList.add('is-leaving');
+    wrap.style.transition = 'transform .3s cubic-bezier(.32,.72,0,1)';
+    wrap.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0) scale(${s.toFixed(3)})`;
+    protoCloseTimer = setTimeout(() => {
+      modal.hidden = true;
+      modal.classList.remove('is-leaving');
+      wrap.style.transition = '';
+      wrap.style.transform = '';
+    }, 300);
+  } else {
+    modal.hidden = true;
+    modal.classList.remove('is-leaving', 'is-entering');
+    if (wrap) { wrap.style.transition = ''; wrap.style.transform = ''; }
+  }
 }
 
 $('#protoBtn')?.addEventListener('click', () => {
-  if (detailData?.style?.id) openPrototype(detailData.style.id);
+  if (detailData?.style?.id) {
+    const activePhone = railEl?.querySelector('.phone.is-selected .bezel') || railEl?.querySelector('.phone .bezel');
+    openPrototype(detailData.style.id, activePhone || $('#protoBtn'));
+  }
 });
 $('#protoClose')?.addEventListener('click', closePrototype);
 $('#protoModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closePrototype(); });
@@ -3576,7 +3666,7 @@ $('#protoHotspots')?.addEventListener('click', (e) => {
   const cx = spot.x + spot.w / 2;
   const cy = spot.y + spot.h / 2;
   showProtoRipple(cx, cy);
-  setTimeout(() => goProtoScreen(spot.to, spot.tr, { x: cx, y: cy }), 110);
+  setTimeout(() => goProtoScreen(spot.to, spot.tr, { x: cx, y: cy, rect: spot }), 90);
 });
 $('#protoTrBar')?.addEventListener('click', (e) => {
   const b = e.target.closest('.proto-tr-pill');
@@ -3658,7 +3748,7 @@ $('#protoAutoBtn')?.addEventListener('click', () => {
     const cy = match ? match.y + match.h / 2 : 50;
     if (match) showProtoRipple(cx, cy);
     const autoTr = match?.tr || (next > protoState.idx ? 'push' : 'pop');
-    setTimeout(() => goProtoScreen(next, autoTr, { x: cx, y: cy }), 160);
+    setTimeout(() => goProtoScreen(next, autoTr, { x: cx, y: cy, rect: match }), 140);
   };
   step();
   protoAutoTimer = setInterval(step, 1500);
