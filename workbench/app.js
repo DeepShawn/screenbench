@@ -42,6 +42,55 @@ const IS_PUBLIC_DEMO = !!window.__APPBENCH_STATIC__ || new URLSearchParams(locat
 let proUnlocked = !IS_PUBLIC_DEMO;
 let checkoutCfg = null;
 
+/* ---------- lightweight checkout attribution journey (persisted in sessionStorage) ---------- */
+function readJourney() {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem('ab-journey') || 'null');
+    if (raw && typeof raw === 'object') return raw;
+  } catch {}
+  const qs = new URLSearchParams(location.search);
+  const utm = [qs.get('utm_source'), qs.get('utm_medium'), qs.get('utm_campaign')].filter(Boolean).join('/');
+  const j = {
+    ref: (document.referrer || '').slice(0, 160),
+    utm: utm.slice(0, 80),
+    landing: (location.pathname + location.search + location.hash).slice(0, 160),
+    viewedStyles: [],
+    playedProtos: [],
+    styleId: '',
+    trigger: '',
+    label: '',
+  };
+  try { sessionStorage.setItem('ab-journey', JSON.stringify(j)); } catch {}
+  return j;
+}
+function saveJourney(j) {
+  try { sessionStorage.setItem('ab-journey', JSON.stringify(j)); } catch {}
+}
+function trackJourney(kind, val, extra = {}) {
+  const j = readJourney();
+  if (kind === 'view_style' && val) {
+    j.styleId = String(val).slice(0, 40);
+    if (!j.viewedStyles.includes(j.styleId)) j.viewedStyles.push(j.styleId);
+    if (j.viewedStyles.length > 12) j.viewedStyles = j.viewedStyles.slice(-12);
+  } else if (kind === 'play_proto' && val) {
+    const sid = String(val).slice(0, 40);
+    j.styleId = sid;
+    if (!j.playedProtos.includes(sid)) j.playedProtos.push(sid);
+    if (j.playedProtos.length > 8) j.playedProtos = j.playedProtos.slice(-8);
+  } else if (kind === 'open_pro') {
+    j.trigger = String(val || 'unknown').slice(0, 80);
+    if (extra.label) j.label = String(extra.label).slice(0, 80);
+    if (extra.styleId) j.styleId = String(extra.styleId).slice(0, 40);
+  }
+  saveJourney(j);
+}
+function getJourneySnapshot() {
+  const j = readJourney();
+  if (!j.styleId && detailData?.style?.id) j.styleId = detailData.style.id;
+  return j;
+}
+readJourney();
+
 async function loadCheckoutConfig() {
   if (checkoutCfg) return checkoutCfg;
   try {
@@ -110,9 +159,11 @@ function startWxPoll(orderId, pollToken = '') {
   }, 2500);
 }
 
-function openProModal(label = '') {
+function openProModal(label = '', meta = {}) {
   const m = $('#proModal');
   if (!m) return;
+  const trigger = meta.trigger || (label ? `asset:${label}` : (view === 'detail' && detailData?.style?.id ? `detail:${detailData.style.id}` : `view:${view}`));
+  trackJourney('open_pro', trigger, { label: label || detailData?.style?.name || '', styleId: meta.styleId || detailData?.style?.id || '' });
   const en = typeof abLang !== 'undefined' && abLang === 'en';
   if (label) $('#proTitle').textContent = en ? `Unlock Pro to copy "${label}"` : `首发 ¥99 买断，一键复刻「${label}」`;
   else $('#proTitle').textContent = en ? 'Unlock All 17 Commercial Pro Styles & 36 Motions' : '解锁全部 17 套商业 Pro 风格与 36 个微动效';
@@ -172,7 +223,7 @@ async function launchCheckout(channel) {
           'content-type': 'application/json',
           ...(authAccessToken ? { authorization: `Bearer ${authAccessToken}` } : {}),
         },
-        body: JSON.stringify({ scene: 'native', userId: currentUser?.id || '' }),
+        body: JSON.stringify({ scene: 'native', userId: currentUser?.id || '', journey: getJourneySnapshot() }),
       });
       const data = await r.json().catch(() => ({}));
       if (r.ok && data.qrDataUrl && isSafeDataPng(data.qrDataUrl)) {
@@ -207,7 +258,7 @@ async function launchCheckout(channel) {
           'content-type': 'application/json',
           ...(authAccessToken ? { authorization: `Bearer ${authAccessToken}` } : {}),
         },
-        body: JSON.stringify({ sku: 'global-pro', userId: currentUser?.id || '' }),
+        body: JSON.stringify({ sku: 'global-pro', userId: currentUser?.id || '', journey: getJourneySnapshot() }),
       });
       const data = await r.json().catch(() => ({}));
       if (r.ok && data.approveUrl && isSafePaypalUrl(data.approveUrl)) {
@@ -383,6 +434,7 @@ const reload = () => { clearTimeout(loadTimer); loadTimer = setTimeout(load, 80)
 
 async function openDetail(styleId) {
   if (view === 'gallery') galleryScroll = $('#stage').scrollTop;
+  trackJourney('view_style', styleId);
   detailData = await (await fetch(`/api/showcase/${encodeURIComponent(styleId)}`)).json();
   view = 'detail';
   $('#stage').scrollTo({ top: 0, left: 0 });
@@ -3282,6 +3334,7 @@ function goProtoScreen(nextIdx, tr = 'push') {
 
 async function openPrototype(styleId) {
   if (!state) return;
+  trackJourney('play_proto', styleId);
   let data = detailData?.style?.id === styleId ? detailData : null;
   if (!data) {
     try {
