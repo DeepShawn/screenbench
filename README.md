@@ -53,6 +53,7 @@ Two material styles — **`frosted`** (毛玻璃) and **`liquidglass`** (液态�
 - **Liquid Glass = functional layer only** — `.glass` (`.is-clear`, `.is-dim` 35% dimming, `.is-tinted`), floating tab bar `.tabbar.is-floating.glass`, mini-player `.glass-accessory`, `.glass-group`, `.glass-menu`, `.scroll-edge`.
 - **Target platform per screen** — put `<!-- platform: ios | android | web -->` at the top of a screen. Android gets a punch-hole status bar, Roboto, a Material 3 navigation bar and lighter, more opaque glass; Web drops system chrome. The canvas switches the device frame to match.
 - **Accessibility built in** — `prefers-reduced-transparency`, `prefers-contrast: more`, `prefers-reduced-motion`, and a no-`backdrop-filter` fallback.
+- **Liquid Glass is a standalone module** — `styles/_liquid-glass.css` (loaded right after `_base.css`) adds pointer-following specular highlights and Chromium-only edge refraction (`.is-refract`); full guide in [`docs/liquid-glass.md`](./docs/liquid-glass.md).
 - **Native code mapping** — [`docs/materials.md`](./docs/materials.md) maps every class to SwiftUI / UIKit / AppKit, Jetpack Compose / Haze, Flutter, React Native and CSS / Electron / Tauri.
 
 ---

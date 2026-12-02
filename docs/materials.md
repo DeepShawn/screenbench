@@ -1,5 +1,7 @@
 # 材质：毛玻璃 & 液态玻璃（Apple / Android / Web）
 
+> 液态玻璃已拆为独立模块 `styles/_liquid-glass.css`，完整用法、折射/高光实现与原生对照见 [`docs/liquid-glass.md`](./liquid-glass.md)。
+
 > 规则来源：Apple HIG《Materials》《Color › Liquid Glass color》《Layout》《Accessibility》，由 [dickwu/apple-design-skill](https://github.com/dickwu/apple-design-skill)（MIT）整理为 `references/hig/liquid-glass.md`、`materials.md`、`cross-platform.md`、`code-audit.md`。下方除「35% 压暗层」外的数值都是工程起点，不是 Apple 规格。
 
 ## 一、两种材质，两个图层

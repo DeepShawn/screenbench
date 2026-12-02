@@ -206,7 +206,12 @@ export function styleFile(id, file) {
 }
 
 export const readDoc = (name) => fs.readFileSync(path.join(ROOT, 'docs', path.basename(name)), 'utf8');
-export const baseCss = () => fs.readFileSync(path.join(STYLES_DIR, '_base.css'), 'utf8');
+// 基础层 + 独立的液态玻璃模块（styles/_liquid-glass.css），两者按顺序拼接，所有风格共享
+export const liquidGlassCss = () => {
+  const f = path.join(STYLES_DIR, '_liquid-glass.css');
+  return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+};
+export const baseCss = () => fs.readFileSync(path.join(STYLES_DIR, '_base.css'), 'utf8') + '\n' + liquidGlassCss();
 
 /* ---- 全局多项目注册表 (~/.appbench/projects.json) ---- */
 function readRegistryRaw() {

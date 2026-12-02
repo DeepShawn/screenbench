@@ -81,7 +81,7 @@
 
 ## 材质：毛玻璃 & 液态玻璃（所有风格可用）
 - **毛玻璃 = 内容层**：`.frost`（厚度 `.is-ultrathin` / `.is-thin` / 默认 / `.is-thick`）用于卡片、分组、图片上的信息条；材质上的文字用 `.vib-1` `.vib-2` `.vib-3`，分割线 `.vib-sep`。
-- **液态玻璃 = 功能层**：`.glass` 只给悬浮控件与导航，一屏 ≤ 3 处，绝不放在卡片/列表行上。
+- **液态玻璃 = 功能层**（独立模块 `styles/_liquid-glass.css`，详见 `docs/liquid-glass.md`；关键 1–2 处可加 `.is-refract` 开启边缘折射）：`.glass` 只给悬浮控件与导航，一屏 ≤ 3 处，绝不放在卡片/列表行上。
   - 悬浮胶囊底栏：`<nav class="tabbar is-floating glass">…4–5 个 .tab…</nav>`
   - 底栏上方迷你播放器/操作岛：`<div class="glass-accessory glass">…</div>`
   - 玻璃按钮（44×44）：`<button class="glass glass-btn"><i data-icon="more"></i></button>`；多个按钮共用一块玻璃：`<div class="glass glass-group"><button class="glass-btn">…</button>…</div>`
