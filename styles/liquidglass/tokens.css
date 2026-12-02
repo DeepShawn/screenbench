@@ -1,0 +1,64 @@
+/* Liquid Glass — iOS 26 式功能层：内容层不透明、色彩浓郁；玻璃只给悬浮底栏、迷你播放岛、工具按钮与菜单。 */
+:root {
+  --bg: #f6f6f8;
+  --surface: #ffffff;
+  --surface-2: #ececf0;
+  --ink: #111114;
+  --ink-2: #3c3c43;
+  --muted: #8a8a93;
+  --line: rgba(17,17,20,.08);
+  --accent: #ff2d55;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(255,45,85,.1);
+  --accent-text: #e0193f;
+  --pad: 18px;
+  --card-pad: 14px;
+  --section-gap: 22px;
+  --radius: 18px;
+  --radius-btn: 999px;
+  --radius-chip: 999px;
+  --radius-input: 14px;
+  --card-border: 0;
+  --specular: rgba(255,255,255,0);
+  --font: -apple-system, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif;
+  --font-heading: -apple-system, 'SF Pro Display', 'PingFang SC', system-ui, sans-serif;
+  --font-display: -apple-system, 'SF Pro Display', 'PingFang SC', system-ui, sans-serif;
+  --display-weight: 800;
+  --display-size: 34px;
+  --display-tracking: -.03em;
+  --title-size: 22px;
+  --heading-weight: 700;
+  --heading-size: 20px;
+  --heading-tracking: -.02em;
+  --img-radius: 14px;
+  --thumb-radius: 10px;
+  --shadow: 0 10px 26px -18px rgba(0,0,0,.35);
+  --shadow-sm: 0 2px 8px -4px rgba(0,0,0,.12);
+  --tab-active: #e0193f;
+  --chip-bg: #ececf0;
+  --chip-line: transparent;
+  --chip-active-bg: #111114;
+  --glass-tint: #ff2d55;
+  --ph-1: radial-gradient(80% 80% at 20% 15%, #ffb36b 0%, transparent 60%), radial-gradient(90% 90% at 85% 90%, #ff2d55 0%, transparent 65%), linear-gradient(140deg, #7a5cff, #2b1a66);
+  --ph-2: radial-gradient(70% 70% at 80% 20%, #6ff2d0 0%, transparent 60%), linear-gradient(160deg, #1d6bff, #0b1d4d);
+  --ph-3: radial-gradient(70% 70% at 30% 80%, #ffe15a 0%, transparent 60%), linear-gradient(150deg, #ff6a3d, #b0164a);
+  --ph-4: radial-gradient(70% 70% at 70% 30%, #f3b0ff 0%, transparent 60%), linear-gradient(150deg, #2d2d35, #0d0d10);
+}
+
+/* 内容层：不透明、色彩浓郁的封面 —— 让玻璃有东西可以「折射」 */
+.lg-art { position: relative; aspect-ratio: 1/1; border-radius: var(--img-radius); background: var(--ph, var(--ph-1)); background-size: cover; background-position: center; overflow: hidden; box-shadow: 0 14px 30px -18px rgba(0,0,0,.5); }
+.lg-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12); }
+.lg-art > .lg-art-mark { position: absolute; left: 12px; bottom: 10px; color: #fff; font-family: var(--font-display); font-weight: 800; font-size: 22px; letter-spacing: -.03em; line-height: 1; text-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.lg-hero { position: relative; margin: 0 calc(-1 * var(--pad)); aspect-ratio: 1/1.02; background: var(--ph, var(--ph-1)); background-size: cover; }
+.lg-hero-bar { position: absolute; left: var(--pad); right: var(--pad); top: 56px; z-index: 5; display: flex; justify-content: space-between; align-items: center; }
+.lg-wave { display: flex; align-items: center; gap: 2px; height: 34px; }
+.lg-wave > i { flex: 1; border-radius: 2px; background: currentColor; opacity: .9; }
+.lg-wave > i.is-ahead { opacity: .3; }
+.lg-scrub { height: 6px; border-radius: 99px; background: rgba(255,255,255,.28); overflow: hidden; }
+.lg-scrub > i { display: block; height: 100%; width: var(--p, 40%); background: #fff; border-radius: inherit; }
+.lg-mini-art { width: 44px; height: 44px; border-radius: 999px; flex: none; background: var(--ph, var(--ph-1)); background-size: cover; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.15); }
+.lg-player { position: relative; min-height: 100vh; margin-top: -52px; padding: 64px var(--pad) 40px; display: flex; flex-direction: column; gap: 22px; color: #fff; background: var(--ph, var(--ph-1)); background-size: cover; }
+.lg-player::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,.45) 100%); pointer-events: none; }
+.lg-player > * { position: relative; }
+.screen:has(.lg-player) { --status-ink: #fff; }
+.screen:has(.lg-hero) .statusbar { position: absolute; top: 0; left: 0; right: 0; color: #fff; }

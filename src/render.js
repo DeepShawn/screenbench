@@ -3,6 +3,22 @@ import { ICONS } from './icons.js';
 
 const STATUSBAR = `<div class="statusbar"><span class="t-num">9:41</span><span class="sb-island" aria-hidden="true"><i></i></span><span class="sb-icons"><svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx=".7"/><rect x="5" y="5.5" width="3" height="6.5" rx=".7"/><rect x="10" y="3" width="3" height="9" rx=".7"/><rect x="15" y="0" width="3" height="12" rx=".7"/></svg><svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.2c2.4 0 4.6.9 6.3 2.5l1.2-1.3A10.6 10.6 0 0 0 8 .4C5.2.4 2.5 1.5.5 3.4l1.2 1.3A9 9 0 0 1 8 2.2Zm0 3.6c1.4 0 2.7.5 3.7 1.4l1.2-1.3A7.2 7.2 0 0 0 8 4c-1.8 0-3.5.7-4.9 1.9l1.2 1.3c1-.9 2.3-1.4 3.7-1.4Zm0 3.6c-.5 0-1 .2-1.4.5L8 11.6l1.4-1.7c-.4-.3-.9-.5-1.4-.5Z"/></svg><svg width="27" height="13" viewBox="0 0 27 13" fill="none"><rect x=".5" y=".5" width="23" height="12" rx="3.5" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2Z" fill="currentColor" opacity=".45"/></svg></span></div>`;
 const HOMEBAR = `<div class="home-indicator" aria-hidden="true"></div>`;
+const SB_ICONS = STATUSBAR.slice(STATUSBAR.indexOf('<span class="sb-icons">'), STATUSBAR.lastIndexOf('</div>'));
+const ANDROID_STATUSBAR = `<div class="statusbar is-android"><span class="t-num">9:41</span><span class="sb-punch" aria-hidden="true"></span>${SB_ICONS}</div>`;
+const ANDROID_NAVBAR = `<div class="home-indicator is-android" aria-hidden="true"></div>`;
+
+// 目标平台：屏幕片段里写 <!-- platform: ios | android | web -->（默认 ios），决定系统状态栏/手势条与材质降级策略
+export const PLATFORMS = ['ios', 'android', 'web'];
+export function screenPlatform(fragment) {
+  const m = String(fragment || '').match(/<!--\s*platform:\s*([a-z]+)\s*-->/i);
+  const p = m ? m[1].toLowerCase() : 'ios';
+  return PLATFORMS.includes(p) ? p : 'ios';
+}
+const CHROME = {
+  ios: [STATUSBAR, HOMEBAR],
+  android: [ANDROID_STATUSBAR, ANDROID_NAVBAR],
+  web: ['', ''],
+};
 
 // 手机预览微交互：让组件在预览里真实可点（开关/分段/杯型/步进器/收藏/底栏/日历/选项），批注模式下自动让位
 const MICRO_JS = `<script>(()=>{document.addEventListener('click',e=>{if(window.__abCommenting)return;const t=e.target;
@@ -141,6 +157,8 @@ function splitFontImports(css) {
 
 // 当用户在桌面浏览器（如 Codex 内置网页预览）直接打开单个 /screen/xxx 时，自动套上 390×844 手机样机框并提供进入完整多屏工作台的悬浮入口；在工作台 iframe 内嵌或手机窄屏下保持原样。
 const STANDALONE_SHELL = `<style>
+html[data-platform=android].__ab-standalone .screen{border-radius:30px!important}
+html[data-platform=web].__ab-standalone .screen{border-radius:14px!important}
 html.__ab-standalone,html.__ab-standalone body{background:#ECEDF2!important;min-height:100vh;margin:0}
 html.__ab-standalone body{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:64px 20px 44px}
 html.__ab-standalone .screen{width:390px!important;min-height:844px!important;max-width:390px!important;border-radius:44px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 10px #18181B,0 0 0 11.5px rgba(255,255,255,.22),0 32px 70px -18px rgba(0,0,0,.32);transform:translateZ(0)}
@@ -152,13 +170,15 @@ html.__ab-standalone .screen{width:390px!important;min-height:844px!important;ma
 
 export function renderScreen({ styleId, fragment, interactive = false, project = null }) {
   const raw = String(fragment).replace(/^\s*<!--\s*title:.*?-->\s*/, '');
+  const platform = screenPlatform(fragment);
+  const [statusbar, homebar] = CHROME[platform];
   const expanded = expandComponents(raw, project);
   const body = renderIcons(expanded.html);
   const customTokens = sanitizeCssBlock(project ? project.customTokens() : '');
   const tok = splitFontImports(styleFile(styleId, 'tokens.css'));
   const safeStyleComment = String(styleId || '').replace(/[^a-z0-9_-]/gi, '');
   return `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
+<html lang="zh-CN" data-platform="${platform}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 ${tok.links}
 <style>${sanitizeCssBlock(baseCss())}
@@ -168,7 +188,7 @@ ${tok.css}
 ${customTokens}
 /* ---- components css ---- */
 ${sanitizeCssBlock(expanded.css)}</style>${STANDALONE_SHELL}</head>
-<body><div class="screen">${STATUSBAR}${body}${HOMEBAR}</div>${MICRO_JS}${CANVAS_BRIDGE}${interactive ? INSPECTOR : ''}</body></html>`;
+<body><div class="screen">${statusbar}${body}${homebar}</div>${MICRO_JS}${CANVAS_BRIDGE}${interactive ? INSPECTOR : ''}</body></html>`;
 }
 
 export function renderComponent({ styleId, component, project = null }) {

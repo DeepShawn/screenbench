@@ -1,0 +1,10 @@
+{
+  "name": "毛玻璃",
+  "en": "Frosted Glass",
+  "category": "材质",
+  "scene": "天气 · 空气 · 城市",
+  "order": 25,
+  "materials": true,
+  "summary": "晨雾天空渐层 + 四档厚度标准毛玻璃卡（ultrathin→thick）+ 活力色文字层级，Apple / Android / Web 三端材质降级。",
+  "swatch": ["#cfe0ff", "#ffd9c7", "#ffffff", "#1b2440"]
+}

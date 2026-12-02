@@ -1734,6 +1734,7 @@ function renderRail(list, { isProject, styleId, isShowcase, cloudKey = '' }) {
     if (rail.children[i] !== f.el) rail.insertBefore(f.el, rail.children[i] || null);
     f.el.style.setProperty('--i', i);
     f.el.dataset.styleId = styleId;
+    f.el.dataset.platform = s.platform || 'ios';
     f.el.querySelector('.num').textContent = pad2(i + 1);
     const dispTitle = en && isShowcase ? humanizeScreenSlug(s.name) : s.title;
     f.el.querySelector('.ttl').textContent = dispTitle;
@@ -4308,6 +4309,8 @@ const STYLE_SCENE_EN = {
   crystal: 'Mobility VIP · SuperApp Hub',
   sunny: 'Social Group-Buy · Deal Market',
   limeclub: 'Outdoor Camping · Trail Crew',
+  frosted: 'Weather & Air · Frosted Materials',
+  liquidglass: 'Music & Media · Liquid Glass',
 };
 
 function humanizeScreenSlug(slugStr) {

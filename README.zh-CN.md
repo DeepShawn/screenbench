@@ -45,6 +45,18 @@
 
 ---
 
+## 毛玻璃 & 液态玻璃（Apple · Android · Web）
+
+新增两套材质风格 **`frosted`（毛玻璃）** 与 **`liquidglass`（液态玻璃）**，并在 `styles/_base.css` 加入所有风格通用的材质层。规则依据 Apple HIG《Materials》《Liquid Glass》，由 [dickwu/apple-design-skill](https://github.com/dickwu/apple-design-skill) 整理：
+
+- **毛玻璃 = 内容层**：`.frost` + `.is-ultrathin / .is-thin / 默认 / .is-thick` 四档厚度，活力色文字层级 `.vib-1/2/3`。
+- **液态玻璃 = 只用于功能层**：`.glass`（`.is-clear`、`.is-dim` 35% 压暗、`.is-tinted`）、悬浮胶囊底栏 `.tabbar.is-floating.glass`、迷你播放岛 `.glass-accessory`、`.glass-group`、`.glass-menu`、滚动边缘 `.scroll-edge`。
+- **逐屏指定目标平台**：在片段顶部写 `<!-- platform: ios | android | web -->`。Android 自动换打孔屏状态栏、Roboto、Material 3 导航栏，玻璃降级为高不透明轻模糊；Web 去掉系统栏；画布样机外框同步切换。
+- **内置无障碍兜底**：减少透明度、增强对比度、减弱动态，以及不支持 `backdrop-filter` 时的兜底。
+- **原生实现对照**：[`docs/materials.md`](./docs/materials.md) 给出 SwiftUI / UIKit / AppKit、Jetpack Compose / Haze、Flutter、React Native、CSS / Electron / Tauri 的写法。
+
+---
+
 ## 30 秒快速上手
 
 ### 第 1 步：一行命令全局安装

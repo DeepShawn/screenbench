@@ -237,3 +237,121 @@ h1{font-family:var(--font-display)}
 .icon.is-sm{width:16px;height:16px}
 .icon.is-lg{width:28px;height:28px}
 .icon.is-fill{fill:currentColor}
+
+/* ================================================================
+   材质层 Materials：毛玻璃（标准材质）+ 液态玻璃（Liquid Glass）
+   规则来源：Apple HIG《Materials》《Liquid Glass》，经 dickwu/apple-design-skill 整理（MIT）。
+   · .frost  毛玻璃 = 标准材质，只用于「内容层」：卡片、分组底、图片上的信息条。厚度 .is-ultrathin / .is-thin / 默认 regular / .is-thick。
+   · .glass  液态玻璃 = 只用于「功能层」：tabbar、工具栏、浮动按钮、迷你播放器、sheet。一屏 ≤ 3 处，禁止玻璃叠玻璃。
+             变体 .is-clear（仅叠在照片/视频等丰富媒体上，亮底再加 .is-dim 35% 压暗）· .is-tinted（主操作，一屏 ≤ 1–2 个）。
+   · 两者都支持 .is-dark（底下是深色内容时切到深色材质，文字自动反白）。
+   · 无障碍：降低透明度 → 不透明兜底；增强对比度 → 加厚填充与描边；减弱动态 → 去掉液态形变；不支持 backdrop-filter → 高不透明度兜底。
+   · 平台：<!-- platform: ios | android | web --> 写在屏幕片段顶部，渲染为 html[data-platform]，见下方平台适配。
+   ================================================================ */
+:root{
+  --mat-rgb:255,255,255;--mat-ink:inherit;
+  --mat-edge:rgba(255,255,255,.55);--mat-edge-2:rgba(255,255,255,.16);
+  --frost-sat:1.35;
+  --frost-blur-ultrathin:8px;--frost-a-ultrathin:.30;
+  --frost-blur-thin:14px;--frost-a-thin:.46;
+  --frost-blur-regular:22px;--frost-a-regular:.62;
+  --frost-blur-thick:30px;--frost-a-thick:.80;
+  --glass-blur:26px;--glass-a:.52;--glass-sat:1.45;
+  --glass-clear-blur:10px;--glass-clear-a:.16;
+  --glass-dim:rgba(0,0,0,.35);
+  --glass-shadow:0 12px 32px -12px rgba(10,14,30,.28),0 2px 6px -2px rgba(10,14,30,.12);
+  --glass-tint:var(--accent);--glass-tint-ink:var(--accent-ink);
+}
+.is-dark{--mat-rgb:28,28,32;--mat-edge:rgba(255,255,255,.22);--mat-edge-2:rgba(255,255,255,.06);color:#fff}
+
+/* 毛玻璃（内容层标准材质） */
+.frost{--_b:var(--frost-blur-regular);--_a:var(--frost-a-regular);background:rgba(var(--mat-rgb),var(--_a));-webkit-backdrop-filter:blur(var(--_b)) saturate(var(--frost-sat));backdrop-filter:blur(var(--_b)) saturate(var(--frost-sat));border:1px solid var(--mat-edge);border-radius:var(--radius);box-shadow:inset 0 1px 0 var(--mat-edge),0 10px 30px -18px rgba(10,14,30,.25)}
+.frost.is-ultrathin{--_b:var(--frost-blur-ultrathin);--_a:var(--frost-a-ultrathin)}
+.frost.is-thin{--_b:var(--frost-blur-thin);--_a:var(--frost-a-thin)}
+.frost.is-thick{--_b:var(--frost-blur-thick);--_a:var(--frost-a-thick)}
+.frost.panel,.frost.card{background:rgba(var(--mat-rgb),var(--_a))}
+/* 毛玻璃上的「活力色」文字层级（对应 UIVibrancyEffectStyle label / secondary / tertiary；quaternary 不要用在 thin/ultrathin 上） */
+.vib-1{color:var(--mat-ink,var(--ink))}
+.vib-2{color:currentColor;opacity:.72}
+.vib-3{color:currentColor;opacity:.52}
+.vib-sep{height:0;border-top:1px solid currentColor;opacity:.14}
+
+/* 液态玻璃（功能层） */
+.glass{--_b:var(--glass-blur);--_a:var(--glass-a);background:linear-gradient(180deg,rgba(var(--mat-rgb),calc(var(--_a) + .10)) 0%,rgba(var(--mat-rgb),var(--_a)) 46%,rgba(var(--mat-rgb),calc(var(--_a) - .06)) 100%);-webkit-backdrop-filter:blur(var(--_b)) saturate(var(--glass-sat)) brightness(1.04);backdrop-filter:blur(var(--_b)) saturate(var(--glass-sat)) brightness(1.04);border:0;border-radius:999px;box-shadow:inset 0 1px 0 .5px var(--mat-edge),inset 0 -1px 0 0 var(--mat-edge-2),inset 0 0 0 1px var(--mat-edge-2),inset 0 0 22px -6px rgba(255,255,255,.35),var(--glass-shadow);isolation:isolate;transition:transform .5s var(--spring),box-shadow .3s var(--ease),background .3s var(--ease)}
+.glass.is-clear{--_b:var(--glass-clear-blur);--_a:var(--glass-clear-a);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.glass.is-clear.is-dim{background:linear-gradient(var(--glass-dim),var(--glass-dim)),rgba(var(--mat-rgb),var(--_a))}
+.glass.is-tinted{background:linear-gradient(180deg,color-mix(in srgb,var(--glass-tint) 82%,#fff) 0%,var(--glass-tint) 60%);color:var(--glass-tint-ink)}
+.glass.is-dark{--mat-rgb:30,30,34;--_a:.48}
+.glass.is-rect{border-radius:var(--radius)}
+/* 液态形变：按下时像水滴一样微微压扁、高光变亮（仅交互控件） */
+button.glass:active,a.glass:active,.glass .tab:active{transform:scale(1.06,.94)}
+button.glass:active,a.glass:active{box-shadow:inset 0 1px 0 .5px rgba(255,255,255,.9),inset 0 0 0 1px var(--mat-edge),inset 0 0 26px -4px rgba(255,255,255,.55),var(--glass-shadow)}
+/* 玻璃按钮：命中区 ≥ 44×44（HIG） */
+.glass-btn{width:44px;height:44px;flex:none;display:inline-grid;place-items:center;border-radius:999px;color:inherit}
+.glass-btn .icon{width:20px;height:20px}
+.glass-group{display:inline-flex;align-items:center;gap:0;padding:0 4px;border-radius:999px}
+.glass-group>.glass-btn{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.glass-pill{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:999px;font-size:14px;font-weight:600;white-space:nowrap}
+
+/* 悬浮玻璃底栏（iOS 26 式胶囊 tabbar）：<nav class="tabbar is-floating glass"> */
+.tabbar.is-floating{left:16px;right:16px;bottom:22px;padding:6px;border-top:0;border-radius:999px;gap:2px}
+.tabbar.is-floating .tab{padding:6px 0 5px;border-radius:999px;color:inherit;opacity:.72}
+.tabbar.is-floating .tab.is-active{opacity:1;color:var(--tab-active);background:rgba(var(--mat-rgb),.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 0 0 1px var(--mat-edge-2)}
+.glass.is-dark .tab.is-active,.glass.is-dark.tabbar .tab.is-active{background:rgba(255,255,255,.14)}
+.screen:has(.tabbar.is-floating){padding-bottom:104px}
+/* 迷你播放器 / 悬浮操作岛，位于悬浮底栏上方 */
+.glass-accessory{position:fixed;left:16px;right:16px;bottom:96px;z-index:21;display:flex;align-items:center;gap:12px;height:56px;padding:6px 8px 6px 8px;border-radius:999px}
+.screen:has(.glass-accessory){padding-bottom:164px}
+/* 玻璃顶栏：<header class="appbar glass-bar"> 内放 .glass-btn / .glass-group */
+.glass-bar{position:sticky;top:0;z-index:18;padding-top:6px;padding-bottom:6px}
+/* 滚动边缘效果（替代在栏下面铺纯色/半透明色）：内容在靠近玻璃栏时渐隐并模糊 */
+.scroll-edge{position:fixed;left:0;right:0;height:var(--edge-h,72px);z-index:17;pointer-events:none;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(180deg,#000 35%,transparent);mask-image:linear-gradient(180deg,#000 35%,transparent);top:0}
+.scroll-edge.is-bottom{top:auto;bottom:0;-webkit-mask-image:linear-gradient(0deg,#000 35%,transparent);mask-image:linear-gradient(0deg,#000 35%,transparent)}
+/* 玻璃 sheet / 菜单（功能层，regular 变体，文字多所以更不透明） */
+.sheet.glass{--_a:.72;margin:0 8px 8px;border-radius:34px}
+.glass-menu{display:flex;flex-direction:column;min-width:220px;padding:6px;border-radius:22px;--_a:.72}
+.glass-menu>*{display:flex;align-items:center;justify-content:space-between;gap:12px;height:44px;padding:0 14px;border-radius:14px;font-size:15px}
+.glass-menu>*:active{background:rgba(var(--mat-rgb),.6)}
+/* 内容层的瞬时玻璃：滑杆/开关被按住时才变玻璃（HIG 唯一允许的内容层例外） */
+.switch:active::after{background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.6),0 4px 12px rgba(0,0,0,.18)}
+
+/* 无障碍兜底 */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .frost,.glass{background:rgba(var(--mat-rgb),.92)}
+}
+@media (prefers-reduced-transparency:reduce){
+  .frost,.glass,.scroll-edge{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .frost,.glass{background:rgb(var(--mat-rgb))!important}
+  .glass.is-clear{color:inherit;text-shadow:none}
+  .glass.is-tinted{background:var(--glass-tint)!important}
+}
+@media (prefers-contrast:more){
+  .frost,.glass{background:rgba(var(--mat-rgb),.94)!important;box-shadow:inset 0 0 0 1.5px currentColor!important}
+  .vib-2,.vib-3{opacity:1}
+}
+@media (prefers-reduced-motion:reduce){button.glass:active,a.glass:active,.glass .tab:active{transform:none}}
+
+/* ================================================================
+   平台适配：<!-- platform: ios | android | web -->（默认 ios）
+   · ios：灵动岛状态栏 + Home 指示条，液态玻璃全开。
+   · android：打孔屏状态栏 + 手势条；Material 3 不以玻璃为主，且 Android 12 以下没有实时模糊 →
+     玻璃降级为「高不透明度轻模糊」，悬浮胶囊底栏自动还原为全宽 NavigationBar + 选中指示器。
+   · web：无状态栏/指示条；backdrop-filter 渲染玻璃，自动遵守 prefers-reduced-transparency / prefers-contrast。
+   ================================================================ */
+.statusbar.is-android{height:40px;align-items:center;padding:4px 22px 0 24px;font-size:14px;font-weight:500;letter-spacing:.01em}
+.sb-punch{position:absolute;top:13px;left:50%;transform:translateX(-50%);width:13px;height:13px;border-radius:50%;background:#0a0a0a;box-shadow:inset 0 0 0 2px #1c1c1e}
+.home-indicator.is-android{width:108px;height:4px;bottom:8px;opacity:.38}
+html[data-platform=android]{--font-ui:'Roboto','Google Sans','Noto Sans SC',system-ui,sans-serif;--glass-blur:16px;--glass-a:.84;--glass-sat:1.15;--glass-clear-blur:8px;--glass-clear-a:.32;--frost-sat:1.15;--frost-a-regular:.78;--frost-a-thin:.66;--frost-a-ultrathin:.52;--frost-a-thick:.9}
+html[data-platform=android] .glass{box-shadow:0 1px 3px rgba(0,0,0,.12),0 4px 12px -2px rgba(0,0,0,.14);background:rgba(var(--mat-rgb),var(--_a))}
+html[data-platform=android] .glass.is-tinted{background:var(--glass-tint);border-radius:16px}
+html[data-platform=android] .glass-pill{border-radius:16px}
+html[data-platform=android] button.glass:active,html[data-platform=android] a.glass:active{transform:scale(.97)}
+html[data-platform=android] .tabbar.is-floating{left:0;right:0;bottom:0;border-radius:0;padding:12px 8px 18px;gap:0;box-shadow:none}
+html[data-platform=android] .tabbar.is-floating .tab{background:none!important;box-shadow:none!important;opacity:1;color:inherit;gap:4px;font-size:12px;font-weight:500}
+html[data-platform=android] .tabbar.is-floating .tab .icon{width:64px;height:32px;padding:4px 20px;border-radius:16px;box-sizing:border-box}
+html[data-platform=android] .tabbar.is-floating .tab.is-active .icon{background:color-mix(in srgb,var(--tab-active) 18%,transparent);color:var(--tab-active)}
+html[data-platform=android] .glass-accessory{bottom:102px;border-radius:20px}
+html[data-platform=android] .sheet.glass{margin:0;border-radius:28px 28px 0 0}
+html[data-platform=android] .scroll-edge{display:none}
+html[data-platform=web] .screen:has(.tabbar){padding-bottom:84px}
+html[data-platform=web] .tabbar.is-floating{left:50%;right:auto;transform:translateX(-50%);width:min(420px,calc(100% - 32px));bottom:16px}

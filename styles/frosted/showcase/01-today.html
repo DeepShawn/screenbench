@@ -1,0 +1,60 @@
+<!-- title: 今日天气 -->
+<!-- platform: ios -->
+<main class="page" style="gap:14px;padding-top:6px">
+  <div class="spread">
+    <button class="chip" style="height:34px;gap:6px"><i data-icon="map-pin" class="is-sm"></i>上海 · 徐汇</button>
+    <button class="icon-btn frost is-thin" style="width:40px;height:40px;border-radius:999px" aria-label="城市列表"><i data-icon="list"></i></button>
+  </div>
+
+  <section class="stack" style="--gap:2px;align-items:center;text-align:center;padding:10px 0 4px">
+    <span class="t-label t-muted">晴间多云 · 体感 22°</span>
+    <div class="fr-temp">24<sup>°</sup></div>
+    <span class="t-caption">最高 27° · 最低 18° · 傍晚 18:20 起转阴</span>
+  </section>
+
+  <!-- regular：最常用的厚度 -->
+  <section class="frost" style="padding:14px 12px 10px">
+    <div class="spread" style="padding:0 4px 8px">
+      <span class="t-label vib-2">逐小时</span>
+      <span class="t-caption vib-3">更新于 9:35</span>
+    </div>
+    <div class="fr-hours">
+      <div class="is-now"><span class="vib-2">现在</span><i data-icon="sun"></i><b>24°</b></div>
+      <div><span class="vib-2">11时</span><i data-icon="sun"></i><b>25°</b></div>
+      <div><span class="vib-2">12时</span><i data-icon="cloud"></i><b>26°</b></div>
+      <div><span class="vib-2">13时</span><i data-icon="cloud"></i><b>27°</b></div>
+      <div><span class="vib-2">14时</span><i data-icon="cloud"></i><b>26°</b></div>
+      <div><span class="vib-2">15时</span><i data-icon="droplet"></i><b>23°</b></div>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <!-- thin：保留更多背景语境 -->
+    <section class="frost is-thin" style="padding:14px 16px">
+      <span class="t-label vib-2 row" style="gap:6px"><i data-icon="wind" class="is-sm"></i>风</span>
+      <div class="stat" style="margin-top:10px"><span class="stat-value">3 级</span><span class="stat-label">东南风 · 阵风 5 级</span></div>
+    </section>
+    <section class="frost is-thin" style="padding:14px 16px">
+      <span class="t-label vib-2 row" style="gap:6px"><i data-icon="droplet" class="is-sm"></i>湿度</span>
+      <div class="stat" style="margin-top:10px"><span class="stat-value">62%</span><span class="stat-label">露点 16°，体感舒适</span></div>
+    </section>
+  </div>
+
+  <!-- thick：文字多时用更厚的材质保证对比度 -->
+  <section class="frost is-thick" style="padding:16px">
+    <div class="row" style="gap:12px;align-items:flex-start">
+      <span class="quick-ic" style="width:40px;height:40px;border-radius:14px"><i data-icon="bell"></i></span>
+      <div class="grow stack" style="--gap:4px">
+        <span class="t-heading">傍晚有短时阵雨</span>
+        <span class="t-caption">18:20–19:10 降水概率 70%，下班通勤建议带伞；夜间转多云，明早 7 点气温 17°。</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar">
+  <a class="tab is-active"><i data-icon="sun"></i><span>天气</span></a>
+  <a class="tab"><i data-icon="globe"></i><span>地图</span></a>
+  <a class="tab"><i data-icon="shield"></i><span>空气</span></a>
+  <a class="tab"><i data-icon="list"></i><span>城市</span></a>
+</nav>

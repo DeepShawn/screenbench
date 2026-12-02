@@ -4,7 +4,7 @@
 - 不要写 `<style>`、不要写内联颜色/字体/阴影/圆角。需要的话用 CSS 变量：`var(--ink)` `var(--muted)` `var(--accent)` `var(--surface)` `var(--line)` `var(--pad)`。
 - 允许的内联 style 仅限：布局微调（`--gap`、`--ar`、`--size`、`grid-column`、`margin-top`、`width` 百分比）和图片地址 `background-image:url(...)`。
 - 状态栏会自动加上，不要自己写。
-- 图标：`<i data-icon="名称"></i>`，可加 `class="is-sm|is-lg|is-fill"`。可用图标：home search user bag cart heart star plus minus x check chevron-right chevron-left chevron-down chevron-up arrow-right arrow-left bell sliders map-pin clock calendar gift cup share more menu ticket scan message wallet grid edit trash truck tag camera bookmark compass flame phone info
+- 图标：`<i data-icon="名称"></i>`，可加 `class="is-sm|is-lg|is-fill"`。可用图标：home search user bag cart heart star plus minus x check chevron-right chevron-left chevron-down chevron-up arrow-right arrow-left bell sliders map-pin clock calendar gift cup share more menu ticket scan message wallet grid edit trash truck tag camera bookmark compass flame phone info moon sun globe shield list book sparkle play pause skip-back skip-forward music cloud wind droplet
 
 ## 页面骨架
 ```html
@@ -78,3 +78,13 @@
 - `.bottom-bar`：底部固定操作栏（如"合计 + 去结算"）
 - `.fab`：悬浮主按钮
 - 静态展示浮层：`.scrim` + `.sheet`（底部弹出面板）· `.toast`
+
+## 材质：毛玻璃 & 液态玻璃（所有风格可用）
+- **毛玻璃 = 内容层**：`.frost`（厚度 `.is-ultrathin` / `.is-thin` / 默认 / `.is-thick`）用于卡片、分组、图片上的信息条；材质上的文字用 `.vib-1` `.vib-2` `.vib-3`，分割线 `.vib-sep`。
+- **液态玻璃 = 功能层**：`.glass` 只给悬浮控件与导航，一屏 ≤ 3 处，绝不放在卡片/列表行上。
+  - 悬浮胶囊底栏：`<nav class="tabbar is-floating glass">…4–5 个 .tab…</nav>`
+  - 底栏上方迷你播放器/操作岛：`<div class="glass-accessory glass">…</div>`
+  - 玻璃按钮（44×44）：`<button class="glass glass-btn"><i data-icon="more"></i></button>`；多个按钮共用一块玻璃：`<div class="glass glass-group"><button class="glass-btn">…</button>…</div>`
+  - 叠在封面/照片上：加 `.is-clear`，底图偏亮再加 `.is-dim`（35% 压暗）；主操作着色：`.is-tinted`（一屏 ≤ 1–2 个）；深色内容上：`.is-dark`
+  - 玻璃顶栏 `.appbar.glass-bar`；菜单 `.glass.glass-menu`；面板 `.sheet.glass`；滚动边缘渐隐 `<div class="scroll-edge is-bottom"></div>`（替代在栏下垫色块）
+- **目标平台**：片段顶部写 `<!-- platform: ios | android | web -->`（默认 ios）。Android 自动换打孔屏状态栏、Roboto、Material 3 导航栏并把玻璃降级为高不透明轻模糊；Web 去掉系统栏。跨端原生实现（SwiftUI / Compose / CSS）见 `docs/materials.md`。
