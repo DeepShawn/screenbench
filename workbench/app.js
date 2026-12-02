@@ -579,6 +579,7 @@ function render() {
   $('#fbBtn').hidden = !canAnnotate;
 
   if ($('#copyStyleBtn')) $('#copyStyleBtn').hidden = view === 'share';
+  if ($('#protoBtn')) $('#protoBtn').hidden = !(view === 'detail' && detailData?.style?.tier === 'pro' && (detailData?.screens?.length || 0) > 1);
 
   // main stage sections
   $('#gallery').hidden = view !== 'gallery';
@@ -776,6 +777,7 @@ function renderGallery() {
           <div class="gcard-stage">
             ${s.tier === 'pro' ? '<span class="gcard-badge">PRO</span>' : ''}
             <span class="gcard-pages">${esc(pagesLabel)}</span>
+            ${s.tier === 'pro' ? `<button class="gcard-proto" type="button" data-proto-style="${esc(s.id)}" title="${en ? 'Play interactive prototype' : '试玩商业版可交互原型'}">▶ ${en ? 'Prototype' : '交互原型'}</button>` : ''}
             <button class="gcard-copy" type="button" data-copy-style="${esc(s.id)}" title="${esc(copyTitle)}">${esc(copyLabel)}</button>
             <div class="mini-dev"><div class="mini-bezel">${s.previewImg ? `<img class="preview-shot" src="${esc(s.previewImg)}" width="390" height="844" loading="lazy" decoding="async" alt="${esc(titlePrimary)}">` : src ? `<iframe sandbox="allow-scripts" ${iframeAttr} loading="lazy" tabindex="-1" title="${esc(titlePrimary)}"></iframe>` : ''}</div></div>
           </div>
@@ -886,6 +888,12 @@ async function copyStylePrompt(styleId, screenName = '') {
 }
 
 $('#grid').addEventListener('click', (e) => {
+  const protoBtn = e.target.closest('button[data-proto-style]');
+  if (protoBtn) {
+    e.stopPropagation();
+    openPrototype(protoBtn.dataset.protoStyle);
+    return;
+  }
   const copyBtn = e.target.closest('button[data-copy-style]');
   if (copyBtn) {
     e.stopPropagation();
@@ -3117,6 +3125,279 @@ document.addEventListener('click', (e) => {
   if (!$('#qrPop').hidden && !e.target.closest('#qrPop,#qrBtn')) { $('#qrPop').hidden = true; $('#qrBtn').setAttribute('aria-expanded', 'false'); }
   if ($('#projPop') && !$('#projPop').hidden && !e.target.closest('#projPop,#projSwitchBtn')) { setProjPop(false); }
 });
+
+/* ---------- Commercial Pro Interactive Prototype Player (#protoModal) ---------- */
+const PROTO_HOTSPOTS = {
+  daozher: {
+    0: [
+      { x: 5, y: 20, w: 90, h: 8, to: 1, tr: 'push', label: '输入目的地 → 选择车型' },
+      { x: 5, y: 69, w: 90, h: 17, to: 1, tr: 'push', label: '常用地点 → 选择车型' },
+      { x: 26, y: 89, w: 24, h: 9, to: 2, tr: 'tab', label: '行程' },
+    ],
+    1: [
+      { x: 4, y: 6, w: 15, h: 7, to: 0, tr: 'pop', label: '返回首页' },
+      { x: 42, y: 88.5, w: 52, h: 8, to: 2, tr: 'push', label: '确认叫车 → 司机接驾' },
+    ],
+    2: [
+      { x: 4, y: 6, w: 15, h: 7, to: 1, tr: 'pop', label: '返回选车型' },
+      { x: 6, y: 78, w: 88, h: 14, to: 3, tr: 'push', label: '到达目的地 → 行程完成' },
+    ],
+    3: [
+      { x: 4, y: 6, w: 15, h: 7, to: 2, tr: 'pop', label: '返回上一页' },
+      { x: 6, y: 80, w: 88, h: 12, to: 0, tr: 'pop', label: '再叫一单 → 回到首页' },
+    ],
+  },
+  doorline: {
+    0: [{ x: 8, y: 76, w: 84, h: 13, to: 1, tr: 'push', label: '进入探索演出' }],
+    1: [
+      { x: 6, y: 36, w: 88, h: 42, to: 2, tr: 'push', label: '查看电子票详情' },
+      { x: 68, y: 88, w: 26, h: 9, to: 3, tr: 'tab', label: '已收藏' },
+    ],
+    2: [
+      { x: 4, y: 6, w: 16, h: 7, to: 1, tr: 'pop', label: '返回探索' },
+      { x: 68, y: 88, w: 26, h: 9, to: 3, tr: 'tab', label: '前往收藏' },
+    ],
+    3: [
+      { x: 6, y: 88, w: 30, h: 9, to: 1, tr: 'tab', label: '探索' },
+      { x: 38, y: 88, w: 28, h: 9, to: 2, tr: 'tab', label: '票夹' },
+    ],
+  },
+  wentang: {
+    0: [
+      { x: 6, y: 58, w: 88, h: 24, to: 1, tr: 'push', label: '记录今日饮食' },
+      { x: 26, y: 89, w: 24, h: 9, to: 1, tr: 'tab', label: '饮食' },
+      { x: 50, y: 89, w: 24, h: 9, to: 2, tr: 'tab', label: '食谱' },
+      { x: 74, y: 89, w: 24, h: 9, to: 3, tr: 'tab', label: '趋势' },
+    ],
+    1: [
+      { x: 4, y: 6, w: 15, h: 7, to: 0, tr: 'pop', label: '返回总览' },
+      { x: 50, y: 89, w: 24, h: 9, to: 2, tr: 'tab', label: '推荐食谱' },
+      { x: 74, y: 89, w: 24, h: 9, to: 3, tr: 'tab', label: '控糖趋势' },
+    ],
+    2: [
+      { x: 4, y: 6, w: 15, h: 7, to: 0, tr: 'pop', label: '返回总览' },
+      { x: 74, y: 89, w: 24, h: 9, to: 3, tr: 'tab', label: '控糖趋势' },
+    ],
+    3: [
+      { x: 4, y: 89, w: 24, h: 9, to: 0, tr: 'tab', label: '总览' },
+      { x: 26, y: 89, w: 24, h: 9, to: 1, tr: 'tab', label: '饮食' },
+      { x: 50, y: 89, w: 24, h: 9, to: 2, tr: 'tab', label: '食谱' },
+    ],
+  },
+};
+
+let protoState = null;
+let protoAutoTimer = 0;
+let protoFlashTimer = 0;
+
+function defaultProtoHotspots(idx, total) {
+  const list = [];
+  if (idx > 0) list.push({ x: 4, y: 6, w: 16, h: 7, to: idx - 1, tr: 'pop', label: '返回上一屏' });
+  const next = (idx + 1) % total;
+  list.push({ x: 8, y: 64, w: 84, h: 18, to: next, tr: next > idx ? 'push' : 'pop', label: next > idx ? '进入下一屏 →' : '回到首屏' });
+  const tabs = Math.min(4, total);
+  const tw = 92 / tabs;
+  for (let t = 0; t < tabs; t++) {
+    if (t === idx) continue;
+    list.push({ x: 4 + t * tw, y: 89, w: tw, h: 9, to: t, tr: 'tab', label: `切换至第 ${pad2(t + 1)} 屏` });
+  }
+  return list;
+}
+
+function fitProtoPhone() {
+  const wrap = $('#protoPhoneWrap');
+  if (!wrap) return;
+  const maxH = Math.max(460, innerHeight - 104);
+  const z = Math.max(0.52, Math.min(0.76, maxH / 868));
+  wrap.style.setProperty('--pz', z.toFixed(3));
+}
+window.addEventListener('resize', () => { if (protoState) fitProtoPhone(); });
+
+function stopProtoAuto() {
+  if (protoAutoTimer) { clearInterval(protoAutoTimer); protoAutoTimer = 0; }
+  const btn = $('#protoAutoBtn');
+  if (btn) btn.textContent = abLang === 'en' ? '▶ Auto Play' : '▶ 自动演示';
+}
+
+function showProtoRipple(px, py) {
+  const r = $('#protoRipple');
+  if (!r) return;
+  r.style.left = `${px}%`;
+  r.style.top = `${py}%`;
+  r.hidden = true;
+  void r.offsetWidth;
+  r.hidden = false;
+}
+
+function renderProtoHotspots() {
+  const box = $('#protoHotspots');
+  if (!box || !protoState) return;
+  const { styleId, idx, screens } = protoState;
+  const custom = PROTO_HOTSPOTS[styleId]?.[idx];
+  const spots = custom || defaultProtoHotspots(idx, screens.length);
+  box.innerHTML = spots
+    .map(
+      (h, i) => `<button type="button" class="proto-hs" data-hi="${i}" style="left:${h.x}%;top:${h.y}%;width:${h.w}%;height:${h.h}%"><span class="proto-hs-lbl">${esc(h.label)}</span></button>`,
+    )
+    .join('');
+  box._spots = spots;
+}
+
+function goProtoScreen(nextIdx, tr = 'push') {
+  if (!protoState) return;
+  const { screens, idx } = protoState;
+  if (nextIdx < 0 || nextIdx >= screens.length || nextIdx === idx) return;
+  const slides = [...$('#protoScreens').children];
+  const curEl = slides[idx];
+  const nextEl = slides[nextIdx];
+  slides.forEach((s, i) => {
+    if (i !== idx && i !== nextIdx) s.className = 'proto-slide is-hidden';
+  });
+  if (tr === 'push') {
+    nextEl.className = 'proto-slide is-next';
+    nextEl.style.transition = 'none';
+    void nextEl.offsetWidth;
+    nextEl.style.transition = '';
+    curEl.className = 'proto-slide is-prev';
+    nextEl.className = 'proto-slide is-cur';
+  } else if (tr === 'pop') {
+    nextEl.className = 'proto-slide is-prev';
+    nextEl.style.transition = 'none';
+    void nextEl.offsetWidth;
+    nextEl.style.transition = '';
+    curEl.className = 'proto-slide is-next';
+    nextEl.className = 'proto-slide is-cur';
+  } else {
+    nextEl.className = 'proto-slide is-fade-out';
+    nextEl.style.transition = 'none';
+    void nextEl.offsetWidth;
+    nextEl.style.transition = '';
+    curEl.className = 'proto-slide is-fade-out';
+    nextEl.className = 'proto-slide is-cur';
+  }
+  protoState.idx = nextIdx;
+  $('#protoSteps').querySelectorAll('.proto-step').forEach((b, i) => b.classList.toggle('is-on', i === nextIdx));
+  renderProtoHotspots();
+}
+
+async function openPrototype(styleId) {
+  if (!state) return;
+  let data = detailData?.style?.id === styleId ? detailData : null;
+  if (!data) {
+    try {
+      data = await (await fetch(`/api/showcase/${encodeURIComponent(styleId)}`)).json();
+    } catch {}
+  }
+  if (!data?.screens?.length) return;
+  const st = data.style;
+  const en = typeof abLang !== 'undefined' && abLang === 'en';
+  stopProtoAuto();
+  protoState = { styleId: st.id, style: st, screens: data.screens, idx: 0 };
+  $('#protoTitle').textContent = en ? (st.en || st.name) : `${st.name} · ${st.en || ''}`;
+  $('#protoSub').textContent = en
+    ? 'Tap buttons, cards, or tabs inside the phone to experience native iOS transitions.'
+    : '直接点击手机画面中的搜索栏、按钮、卡片或底栏，体验原生 iOS 推入与切屏交互。';
+  $('#protoCopyBtn').textContent = proUnlocked
+    ? (en ? 'Copy Full Prototype Prompt for AI' : '复制全流程交互源码给 AI')
+    : (en ? '🔒 Unlock Pro to Copy Interactive Source' : '🔒 解锁 Pro 复刻完整交互原型');
+
+  // Render slides (CDN preview PNG on public static site to protect Pro source; iframe or previewImg)
+  $('#protoScreens').innerHTML = data.screens
+    .map((sc, i) => {
+      const inner = sc.previewImg
+        ? `<img src="${esc(sc.previewImg)}" alt="${esc(sc.title || sc.name)}">`
+        : `<iframe sandbox="allow-scripts" src="/showcase/${encodeURIComponent(st.id)}/${encodeURIComponent(sc.name)}?v=${Math.round(sc.mtime || 0)}" style="width:390px;height:844px;border:0;pointer-events:none"></iframe>`;
+      return `<div class="proto-slide ${i === 0 ? 'is-cur' : 'is-hidden'}">${inner}</div>`;
+    })
+    .join('');
+
+  $('#protoSteps').innerHTML = data.screens
+    .map(
+      (sc, i) => `<button type="button" class="proto-step${i === 0 ? ' is-on' : ''}" data-pi="${i}"><span class="proto-step-num">${pad2(i + 1)}</span><span class="proto-step-name">${esc(en ? humanizeScreenSlug(sc.name) : sc.title)}</span></button>`,
+    )
+    .join('');
+
+  $('#protoHotspots').classList.remove('show-hints', 'flash-hints');
+  $('#protoHintBtn').setAttribute('aria-pressed', 'false');
+  renderProtoHotspots();
+  fitProtoPhone();
+  $('#protoModal').hidden = false;
+  // Flash hotspots briefly on open so users immediately discover interactive areas
+  $('#protoHotspots').classList.add('flash-hints');
+  clearTimeout(protoFlashTimer);
+  protoFlashTimer = setTimeout(() => $('#protoHotspots')?.classList.remove('flash-hints'), 1100);
+}
+
+function closePrototype() {
+  stopProtoAuto();
+  clearTimeout(protoFlashTimer);
+  protoState = null;
+  if ($('#protoModal')) $('#protoModal').hidden = true;
+}
+
+$('#protoBtn')?.addEventListener('click', () => {
+  if (detailData?.style?.id) openPrototype(detailData.style.id);
+});
+$('#protoClose')?.addEventListener('click', closePrototype);
+$('#protoModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closePrototype(); });
+$('#protoHotspots')?.addEventListener('click', (e) => {
+  if (!protoState) return;
+  const hs = e.target.closest('.proto-hs');
+  if (!hs) {
+    $('#protoHotspots').classList.add('flash-hints');
+    clearTimeout(protoFlashTimer);
+    protoFlashTimer = setTimeout(() => $('#protoHotspots')?.classList.remove('flash-hints'), 1100);
+    return;
+  }
+  stopProtoAuto();
+  const spot = $('#protoHotspots')._spots?.[Number(hs.dataset.hi)];
+  if (!spot) return;
+  showProtoRipple(spot.x + spot.w / 2, spot.y + spot.h / 2);
+  setTimeout(() => goProtoScreen(spot.to, spot.tr), 110);
+});
+$('#protoSteps')?.addEventListener('click', (e) => {
+  const b = e.target.closest('.proto-step');
+  if (!b || !protoState) return;
+  stopProtoAuto();
+  const next = Number(b.dataset.pi);
+  goProtoScreen(next, next > protoState.idx ? 'push' : 'pop');
+});
+$('#protoHintBtn')?.addEventListener('click', () => {
+  const on = $('#protoHotspots').classList.toggle('show-hints');
+  $('#protoHintBtn').setAttribute('aria-pressed', String(on));
+});
+$('#protoResetBtn')?.addEventListener('click', () => {
+  if (!protoState) return;
+  stopProtoAuto();
+  goProtoScreen(0, 'pop');
+});
+$('#protoAutoBtn')?.addEventListener('click', () => {
+  if (!protoState) return;
+  if (protoAutoTimer) { stopProtoAuto(); return; }
+  $('#protoAutoBtn').textContent = abLang === 'en' ? '⏸ Pause Demo' : '⏸ 暂停演示';
+  const step = () => {
+    if (!protoState) { stopProtoAuto(); return; }
+    const next = (protoState.idx + 1) % protoState.screens.length;
+    const spots = $('#protoHotspots')._spots || [];
+    const match = spots.find((s) => s.to === next) || spots[0];
+    if (match) showProtoRipple(match.x + match.w / 2, match.y + match.h / 2);
+    setTimeout(() => goProtoScreen(next, next > protoState.idx ? 'push' : 'pop'), 160);
+  };
+  step();
+  protoAutoTimer = setInterval(step, 1500);
+});
+$('#protoCopyBtn')?.addEventListener('click', () => {
+  if (!protoState) return;
+  const st = protoState.style;
+  closePrototype();
+  copyStylePrompt(st.id);
+});
+window.addEventListener('keydown', (e) => {
+  if (!protoState || $('#protoModal').hidden) return;
+  if (e.key === 'Escape') { closePrototype(); e.stopImmediatePropagation(); return; }
+  if (e.key === 'ArrowRight') { e.preventDefault(); stopProtoAuto(); goProtoScreen(Math.min(protoState.screens.length - 1, protoState.idx + 1), 'push'); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); stopProtoAuto(); goProtoScreen(Math.max(0, protoState.idx - 1), 'pop'); }
+}, true);
 
 /* ---------- theme toggle ---------- */
 if (localStorage.getItem('ab-dark') === '1') document.body.classList.add('is-dark');

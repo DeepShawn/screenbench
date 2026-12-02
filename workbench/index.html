@@ -66,6 +66,7 @@
       <button class="back-btn" id="backBtn">← 返回</button>
       <span class="detail-name" id="detailName"></span>
       <span class="detail-en" id="detailEn"></span>
+      <button class="proto-btn" id="protoBtn" type="button" hidden><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg><span>交互原型</span><em class="proto-pro-tag">PRO</em></button>
       <button class="copy-ai-btn" id="copyStyleBtn" title="复制风格规范与参考源码">复制源码</button>
       <button class="apply-btn" id="applyBtn">应用到项目</button>
     </div>
@@ -371,6 +372,46 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- 商业 Pro 可交互原型播放器 -->
+<div class="modal-bg proto-bg" id="protoModal" hidden>
+  <div class="proto-shell" role="dialog" aria-label="商业版可交互原型">
+    <div class="proto-stage">
+      <div class="proto-phone-wrap" id="protoPhoneWrap">
+        <div class="proto-bezel">
+          <div class="proto-viewport" id="protoViewport">
+            <div class="proto-screens" id="protoScreens"></div>
+            <div class="proto-hotspots" id="protoHotspots"></div>
+            <div class="proto-ripple" id="protoRipple" hidden></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <aside class="proto-side">
+      <div class="proto-side-head">
+        <div class="pro-badges">
+          <span class="pro-pill">PRO</span>
+          <span class="proto-live-badge" id="protoBadge">可交互原型</span>
+        </div>
+        <button class="pro-close" id="protoClose" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="proto-title-wrap">
+        <h2 id="protoTitle">—</h2>
+        <p id="protoSub">点击手机画面中的按钮、卡片或底栏，体验原生 iOS 推入与切屏交互。</p>
+      </div>
+      <div class="proto-steps" id="protoSteps"></div>
+      <div class="proto-controls">
+        <button type="button" class="proto-ctl-btn is-primary" id="protoAutoBtn">▶ 自动演示</button>
+        <button type="button" class="proto-ctl-btn" id="protoHintBtn" aria-pressed="false">显示热区</button>
+        <button type="button" class="proto-ctl-btn" id="protoResetBtn">↺ 重置</button>
+      </div>
+      <div class="proto-tip" id="protoTip">提示：点击屏幕任意空白处可闪烁高亮可点区域 · 支持键盘 ← / → 切屏</div>
+      <div class="proto-foot">
+        <button type="button" class="proto-cta" id="protoCopyBtn">🔒 解锁 Pro 复刻完整交互源码</button>
+      </div>
+    </aside>
+  </div>
+</div>
 
 <!-- ScreenBench Pro -->
 <div class="modal-bg" id="proModal" hidden>
