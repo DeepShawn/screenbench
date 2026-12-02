@@ -42,6 +42,7 @@
 }
 </script>
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/proto-lab.css">
 </head>
 <body>
 <header class="top">
@@ -140,6 +141,7 @@
 
   <!-- 1.5 动效库 -->
   <section class="gallery" id="motionSec" hidden>
+    <div id="protoLabRoot"></div>
     <div class="gallery-head">
       <div>
         <h2 class="sec-h2">微交互动效</h2>
@@ -399,7 +401,15 @@
       </div>
       <div class="proto-title-wrap">
         <h2 id="protoTitle">—</h2>
-        <p id="protoSub">点击手机画面中的按钮、卡片或底栏，体验原生 iOS 推入与切屏交互。</p>
+        <p id="protoSub">点击手机画面中的按钮、卡片或底栏，体验原生级物理转场与手势交互。</p>
+      </div>
+      <div class="proto-tr-bar" id="protoTrBar" role="group" aria-label="转场动效">
+        <button type="button" class="proto-tr-pill is-on" data-tr="auto">智能转场</button>
+        <button type="button" class="proto-tr-pill" data-tr="push">右滑推入</button>
+        <button type="button" class="proto-tr-pill" data-tr="zoom">缩放展开</button>
+        <button type="button" class="proto-tr-pill" data-tr="sheet">底部抽屉</button>
+        <button type="button" class="proto-tr-pill" data-tr="flip">3D 翻转</button>
+        <button type="button" class="proto-tr-pill" data-tr="fade">淡入淡出</button>
       </div>
       <div class="proto-steps" id="protoSteps"></div>
       <div class="proto-controls">
@@ -407,7 +417,7 @@
         <button type="button" class="proto-ctl-btn" id="protoHintBtn" aria-pressed="false">显示热区</button>
         <button type="button" class="proto-ctl-btn" id="protoResetBtn">↺ 重置</button>
       </div>
-      <div class="proto-tip" id="protoTip">提示：点击屏幕任意空白处可闪烁高亮可点区域 · 支持键盘 ← / → 切屏</div>
+      <div class="proto-tip" id="protoTip">提示：支持从屏幕左侧向右滑动返回 · 点击空白处高亮热区 · 键盘 ← / → 切屏</div>
       <div class="proto-foot">
         <button type="button" class="proto-cta" id="protoCopyBtn">🔒 解锁 Pro 复刻完整交互源码</button>
       </div>
@@ -594,5 +604,6 @@
 </div>
 
 <script type="module" src="/app.js"></script>
+<script type="module" src="/proto-lab.js"></script>
 </body>
 </html>
