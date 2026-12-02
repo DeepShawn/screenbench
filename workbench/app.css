@@ -49,6 +49,8 @@ svg{display:block}
 .mode button{position:relative;z-index:1;height:28px;padding:0 12px;border-radius:7px;font-size:12.5px;font-weight:500;color:var(--muted);white-space:nowrap}
 .mode button.is-on{color:var(--ink)}
 .mode .glider{position:absolute;top:3px;bottom:3px;left:0;border-radius:7px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.09);transition:transform .45s var(--spring),width .45s var(--spring);pointer-events:none}
+.notes-nav-link{display:inline-flex;align-items:center;height:30px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-size:12.5px;font-weight:600;color:var(--muted);text-decoration:none;white-space:nowrap;transition:color .18s,border-color .18s,background-color .18s}
+.notes-nav-link:hover{color:var(--ink);border-color:var(--line-2)}
 
 .center{flex:1;display:flex;justify-content:flex-start;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:none}
 .center::-webkit-scrollbar{display:none}
